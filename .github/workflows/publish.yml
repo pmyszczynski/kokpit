@@ -85,23 +85,56 @@ jobs:
             type=raw,value=${{ github.event.release.tag_name || inputs.tag }}
             type=raw,value=latest,enable=${{ steps.release_info.outputs.prerelease != 'true' }}
 
-      - name: Build and push Docker image
+      - name: Build release image by digest
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           target: runner
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Manual recovery can target an older release without the probe script.
+      - name: Check out the readiness test from the workflow revision
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: .github/publish-tools
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Test release image readiness
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull "$IMAGE@$DIGEST"
+          .github/publish-tools/.github/scripts/check-image-readiness.sh "$IMAGE@$DIGEST" "${TAG#v}"
+
+      - name: Publish tags for the tested digest
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do
+            args+=(--tag "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create --prefer-index=false "${args[@]}" "$IMAGE@$DIGEST"
 
       - name: Verify published image tags
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           IS_PRERELEASE: ${{ steps.release_info.outputs.prerelease }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
+          set -o pipefail
           VERSION="${TAG#v}"
           tags=("$TAG" "$VERSION")
           if [ "$IS_PRERELEASE" != "true" ]; then
@@ -110,13 +143,14 @@ jobs:
 
           for tag in "${tags[@]}"; do
             for attempt in 1 2 3 4 5 6; do
-              if docker buildx imagetools inspect "$IMAGE:$tag" > /dev/null; then
-                echo "Verified $IMAGE:$tag"
+              if hash=$(docker buildx imagetools inspect --raw "$IMAGE:$tag" | sha256sum) &&
+                 [[ "sha256:${hash%% *}" == "$DIGEST" ]]; then
+                echo "Verified $IMAGE:$tag at $DIGEST"
                 break
               fi
 
               if [ "$attempt" = "6" ]; then
-                echo "::error::Timed out waiting for $IMAGE:$tag"
+                echo "::error::Timed out waiting for $IMAGE:$tag at $DIGEST"
                 exit 1
               fi
 
