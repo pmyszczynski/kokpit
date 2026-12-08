@@ -77,11 +77,15 @@ describe("Docker publish workflow", () => {
 
     expect(workflowCall.inputs?.tag).toMatchObject({ required: true, type: "string" });
     expect(checkoutStep.with?.ref).toBe(releaseTag);
+    const tagCheck = findStep(steps, "Check expected image tags");
     const build = findStep(steps, "Build release image by digest");
     const probe = findStep(steps, "Test release image readiness");
     const publish = findStep(steps, "Publish tags for the tested digest");
     expect(build.with?.outputs).toContain("push-by-digest=true");
     expect(build.with?.tags).toBeUndefined();
+    expect(steps.indexOf(tagCheck)).toBeLessThan(steps.indexOf(build));
+    expect(tagCheck.env?.TAGS).toBe(publish.env?.TAGS);
+    expect(tagCheck).not.toHaveProperty("continue-on-error");
     expect(steps.indexOf(build)).toBeLessThan(steps.indexOf(probe));
     expect(steps.indexOf(probe)).toBeLessThan(steps.indexOf(publish));
     expect(steps.indexOf(publish)).toBeLessThan(steps.indexOf(verificationStep));
@@ -155,6 +159,34 @@ describe("offline publication fixtures", () => {
     });
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("Expected a versioned release tag");
+  });
+
+  it.each([
+    ["1.2.3-01", 1], ["1.2.3-beta.01", 1], ["1.2.3-0.001.rc", 1],
+    ["1.2.3-beta.0", 0], ["1.2.3-beta.10", 0], ["1.2.3-01a", 0], ["1.2.3", 0],
+  ] as const)("checks %s at both release entry points", (version, status) => {
+    const releaseSteps = readWorkflow(".github/workflows/release.yml").jobs.test.steps as WorkflowStep[];
+    const validate = findStep(releaseSteps, "Validate version format").run!;
+    const env: NodeJS.ProcessEnv = { NODE_ENV: "test", VERSION: version, TAG: `v${version}`, GITHUB_OUTPUT: "/dev/null" };
+    for (const script of [validate, "gh() { echo false; }\n" + policy]) {
+      const result = spawnSync("bash", ["-ec", script], { env, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(status);
+    }
+  });
+
+  it.each([
+    [false, ["v1.2.3", "1.2.3"], 0],
+    [true, ["latest", "1.2.3", "1.2", "v1.2.3"], 0],
+    [false, ["v1.2.3"], 1],
+    [false, ["1.2.3", "1.2.3"], 1],
+    [false, ["v1.2.3", "1.2.3", "latest"], 1],
+    [true, ["v1.2.3", "1.2.3", "latest"], 1],
+  ] as const)("checks the metadata output before build: promote=%s, tags=%j", (promote, tags, status) => {
+    const script = findStep(steps, "Check expected image tags").run!;
+    const result = spawnSync("bash", ["-ec", script], { encoding: "utf8", env: {
+      NODE_ENV: "test", IMAGE: "fixture", TAG: "v1.2.3", PROMOTE: String(promote), TAGS: tags.map(t => `fixture:${t}`).join("\n"),
+    } });
+    expect(result.status, result.stderr).toBe(status);
   });
 
   function inspect(mode: string) {

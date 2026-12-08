@@ -87,21 +87,19 @@ draft PR, draft status is not the cause — look for one of the reasons below.
 ([events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
 [community #25722](https://github.com/orgs/community/discussions/25722))
 
-**Marking a PR "Ready for review" starts CI — but only because `ready_for_review`
-is listed explicitly.** It is *not* a default activity type, so if that entry is
-ever dropped from `ci.yml`, un-drafting will silently go back to triggering
-nothing. Keep it; it is the intended recovery path for the case below.
+Marking a draft **Ready for review** as a user triggers CI because this
+repository explicitly includes `ready_for_review` in its event list.
 
-**A PR opened via the API/MCP may produce no run at all.** Events authored by
-`GITHUB_TOKEN` do not create workflow runs (the same anti-recursion rule already
-documented under Release Process below), and this repo deliberately does not
-permit Actions to create or approve its own PRs. Observed on PR #71: opening it
-through `mcp__github__create_pull_request` produced **zero** `ci.yml` runs — not
-queued, not `action_required` — while GitHub-managed default-setup CodeQL and the
-GitGuardian app still reported. Pushing a commit afterwards fired `synchronize`
-and the full suite ran green.
-([GITHUB_TOKEN docs](https://docs.github.com/en/actions/concepts/security/github_token),
-[community #65321](https://github.com/orgs/community/discussions/65321))
+When a workflow uses the repository's `GITHUB_TOKEN`, the `pull_request` events
+`opened`, `synchronize`, and `reopened` create runs that wait for approval.
+A user with write access can select **Approve workflows to run** in the PR.
+Other token-generated PR activity types, including `ready_for_review`, do not
+start runs. This repository disables PR creation and approval by GitHub Actions.
+[GitHub's token event rules](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+
+An API-created PR can also have no CI run at all. On PR #71, opening it through
+`mcp__github__create_pull_request` produced zero `ci.yml` runs while CodeQL and
+GitGuardian reported. A later push triggered `synchronize` and CI ran.
 
 **Practical rule:** after opening a PR programmatically, do not assume CI ran.
 Check `mcp__github__pull_request_read` with `method: get_check_runs` against the
@@ -148,7 +146,7 @@ commit only the intended PNG changes, then rerun the local gate and CI.
    - Open a PR into `main` (`mcp__github__create_pull_request`) and merge it (`mcp__github__merge_pull_request`, squash).
 3. **Trigger the release workflow**: `mcp__github__actions_run_trigger`, method `run_workflow`, `workflow_id: release.yml`, `ref: main`, `inputs: {"version": "<version>"}`. It runs the full test gate (lint, type-check, unit, E2E), checks `package.json` matches the input version, tags `vX.Y.Z`, creates the GitHub Release, then calls the Docker workflow.
 4. **Docker publish and verification**: `release.yml` calls `.github/workflows/publish.yml` as a dependent reusable workflow. It runs the auth-enabled readiness test against the built digest before assigning any tags, then verifies each intended GHCR tag against that digest. GitHub UI releases trigger `publish.yml` from the release tag. For recovery, use the updated workflow from main.
-5. **Verify**: a successful Create Release run already includes verified Docker publication. Check the new tag/release. The first stable Create Release run on main updates `vX.Y.Z`, `X.Y.Z`, `X.Y` and `latest`. Prereleases, UI releases and recovery runs publish only the two exact tags under the hardened workflow.
+5. **Verify**: a successful Create Release run already includes verified Docker publication. Check the new tag/release. For each stable release, a successful first attempt of Create Release on `main` updates `vX.Y.Z`, `X.Y.Z`, `X.Y` and `latest`. Prereleases, UI releases and recovery runs publish only the two exact tags under the hardened workflow.
 
 If `release.yml`'s "Verify package.json version matches input" step fails, it means step 2 was skipped or used the wrong version — fix the PR, then re-run.
 

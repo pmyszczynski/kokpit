@@ -55,7 +55,7 @@ Kokpit uses **semantic versioning**: `MAJOR.MINOR.PATCH`
 **Stable releases** (e.g., `v0.2.0`):
 - Thoroughly tested and ready for production
 - Mark as regular release (not pre-release)
-- On the first Create Release run from `main`, publish four tags:
+- For each stable version, a successful first attempt of Create Release from `main` publishes four tags:
   - `v0.2.0` (the GitHub release tag)
   - `0.2.0` (exact version)
   - `0.2` (minor version, tracks latest patch)
@@ -109,7 +109,7 @@ If the "Verify package.json version matches input" step fails, Step 1 was skippe
 
 Once `release.yml` succeeds, GHCR manifest verification has completed as part of that run. As an additional check:
 1. Go to [Container Registry](https://github.com/pmyszczynski/kokpit/pkgs/container/kokpit)
-2. Compare the intended tags with the build step’s output digest. A first-attempt stable release on `main` publishes both exact tags, the minor line and `latest`. A prerelease publishes its two exact tags.
+2. Compare the intended tags with the build step’s output digest. For each stable version, a successful first Create Release attempt on `main` publishes both exact tags, the minor line and `latest`. A prerelease publishes its two exact tags.
 3. Check the tag details for image size and build info
 
 ### Alternative: publishing a pre-existing manual release
@@ -137,7 +137,7 @@ For recovery, start a **new** Publish Docker Image dispatch on the updated `main
 7. Verify the same list of GHCR tags against the build digest with bounded retries, allowing for registry propagation
 8. Cache build layers in GitHub Actions cache (faster next build)
 
-**Output tags for the first stable Create Release run on `main` for `v0.2.0`:**
+**Output tags when Create Release on `main` succeeds on its first attempt for stable version `v0.2.0`:**
 ```
 ghcr.io/pmyszczynski/kokpit:v0.2.0
 ghcr.io/pmyszczynski/kokpit:0.2.0
@@ -227,7 +227,9 @@ Image → Run workflow** with the existing release tag (for example, `v0.2.6`) f
 
 ### Want to test the workflow without a public release
 
-Every pull request runs **Release image readiness** on a locally built image. To run the same check in a checkout with Docker available:
+The **Release image readiness** check builds a local image on pull requests. For `opened`, `synchronize`, and `reopened` events generated with the repository’s `GITHUB_TOKEN`, a user with write access must approve the run. [GitHub token event rules](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+
+To run the same check in a checkout with Docker available:
 
 ```bash
 (
