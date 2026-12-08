@@ -3,12 +3,6 @@ name: Release image readiness
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/scripts/check-image-readiness.sh
-      - .github/workflows/image-readiness.yml
-      - .github/workflows/publish.yml
-      - Dockerfile
-      - docker-entrypoint.sh
 
 permissions:
   contents: read

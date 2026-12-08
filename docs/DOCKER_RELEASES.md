@@ -10,7 +10,7 @@ Kokpit publishes pre-built Docker images to [GitHub Container Registry](https://
 
 ## Publishing Workflow
 
-The normal release process is driven by two workflows and a `workflow_dispatch` trigger. Releases created through the GitHub UI remain supported and use the same publish-and-verify workflow.
+The normal release process starts with a Create Release dispatch on `main`. GitHub UI releases use the workflow revision associated with the release tag.
 
 1. **Bump `package.json`/`package-lock.json` on `main` via a merged PR.** `main` requires a PR for every change (GitHub Actions can't open/merge its own PRs in this repo, so this step can't happen inside CI).
 2. **Run `release.yml`** (`workflow_dispatch`, input: `version`, e.g. `0.2.6`). It:
@@ -21,11 +21,11 @@ The normal release process is driven by two workflows and a `workflow_dispatch` 
 3. **`publish.yml` builds and pushes the Docker image:**
    - Checks out the requested release tag, installs its locked dependencies, and runs `npm run type-check` for production and test code before publication
    - Builds the Docker image (using the `runner` stage)
-   - Pushes to GHCR with appropriate tags
+   - Uploads by digest and runs the auth-enabled readiness test against that exact image before assigning tags
    - Creates metadata labels (version, source, docs)
-   - Verifies every expected GHCR image manifest before it completes
+   - Compares each intended tag’s top-level manifest digest with the digest returned by the build
 
-Releases created by `release.yml` are authored by `GITHUB_TOKEN`, and GitHub suppresses the `release: published` event for token-authored releases (loop prevention). Instead of dispatching a detached run, `release.yml` calls `publish.yml` as a reusable workflow and waits for it. A release made by an actual human through the GitHub UI still triggers `publish.yml` through the normal `release: published` event and receives the same manifest verification.
+Releases created by `release.yml` are authored by `GITHUB_TOKEN`, and GitHub suppresses the `release: published` event for token-authored releases (loop prevention). Instead of dispatching a detached run, `release.yml` calls `publish.yml` as a reusable workflow and waits for it. A release published through the GitHub UI triggers the workflow revision on the release tag. Tags containing this workflow revision receive readiness and digest verification.
 
 PR/main CI and release validation both use the complete `npm run type-check`
 script, including `tsconfig.test.json`. Direct UI-release and manual recovery
@@ -55,7 +55,7 @@ Kokpit uses **semantic versioning**: `MAJOR.MINOR.PATCH`
 **Stable releases** (e.g., `v0.2.0`):
 - Thoroughly tested and ready for production
 - Mark as regular release (not pre-release)
-- Produce multiple tags:
+- On the first Create Release run from `main`, publish four tags:
   - `v0.2.0` (the GitHub release tag)
   - `0.2.0` (exact version)
   - `0.2` (minor version, tracks latest patch)
@@ -109,12 +109,14 @@ If the "Verify package.json version matches input" step fails, Step 1 was skippe
 
 Once `release.yml` succeeds, GHCR manifest verification has completed as part of that run. As an additional check:
 1. Go to [Container Registry](https://github.com/pmyszczynski/kokpit/pkgs/container/kokpit)
-2. Confirm all expected tags appear: `v0.2.6`, `0.2.6`, and `0.2`; stable releases must also have `latest`
+2. Compare the intended tags with the build step’s output digest. A first-attempt stable release on `main` publishes both exact tags, the minor line and `latest`. A prerelease publishes its two exact tags.
 3. Check the tag details for image size and build info
 
 ### Alternative: publishing a pre-existing manual release
 
-A release created directly through the GitHub UI (rather than via `release.yml`) still triggers `publish.yml` automatically through the normal `release: published` event. `publish.yml` is also reusable by `release.yml` and can be manually dispatched with its `tag` input to recover a failed publication.
+With this workflow revision, direct GitHub UI publication, manual recovery (including for the current stable version), and workflow reruns publish only the two exact tags. Rebuilding can change the digest of those exact tags. Existing floating aliases keep their previous values and may require a subsequent normal stable release.
+
+For recovery, start a **new** Publish Docker Image dispatch on the updated `main` and enter the historical tag as the input. A GitHub rerun uses the original workflow revision. A `release: published` run can also use workflow code from the released tag. An old revision can still move floating aliases. Use `gh workflow run publish.yml --ref main -f tag=vX.Y.Z` after the updated workflow is on main. If the historical image lacks the required readiness endpoint or fails its checks, the workflow stops before tagging. Keep the existing pinned image or ship a reviewed fix as a new version.
 
 ## Workflow Details
 
@@ -128,14 +130,14 @@ A release created directly through the GitHub UI (rather than via `release.yml`)
 3. Setup Docker Buildx (for efficient building)
 4. Log in to GHCR (using GitHub's token, no credentials needed)
 5. Extract metadata and tags:
-   - `type=semver` → `0.2.0`, `0.2`, etc., using the release tag for both release events and manual dispatches
+   - `type=semver` → the exact version; the minor tag is enabled only for standard stable publication
    - `type=raw` → the exact release tag (for example, `v0.2.0`)
-   - `type=raw,value=latest` → only if not a pre-release
-6. Build and push only the `runner` stage (minimal production image)
-7. Verify each expected GHCR manifest with bounded retries, allowing for registry propagation
+   - `type=raw,value=latest` → standard stable publication only; automatic latest generation is disabled
+6. Build the `runner` stage once and push by digest. Run the readiness probe on that image, then assign exactly the tags from the metadata step.
+7. Verify the same list of GHCR tags against the build digest with bounded retries, allowing for registry propagation
 8. Cache build layers in GitHub Actions cache (faster next build)
 
-**Output tags for `v0.2.0` (stable):**
+**Output tags for the first stable Create Release run on `main` for `v0.2.0`:**
 ```
 ghcr.io/pmyszczynski/kokpit:v0.2.0
 ghcr.io/pmyszczynski/kokpit:0.2.0
@@ -213,8 +215,7 @@ docker compose up kokpit  # Update docker-compose.yml to pull instead of build
 
 The tag and GitHub Release are intentionally preserved after a publish failure,
 but the release is incomplete. Correct the cause, run **Actions → Publish Docker
-Image → Run workflow** with the existing release tag (for example, `v0.2.6`),
-then confirm all expected tags in GHCR.
+Image → Run workflow** with the existing release tag (for example, `v0.2.6`) from the updated main branch. Confirm both exact tags in GHCR. This restores pinned pulls; check the floating aliases separately.
 
 ### Image not appearing in GHCR
 
@@ -226,12 +227,17 @@ then confirm all expected tags in GHCR.
 
 ### Want to test the workflow without a public release
 
-Use a pre-release:
-1. Create release `v0.2.0-test.1`
-2. Check "Pre-release" checkbox
-3. Publish
-4. Verify tags appear (won't have `latest`)
-5. Delete the release when done
+Every pull request runs **Release image readiness** on a locally built image. To run the same check in a checkout with Docker available:
+
+```bash
+(
+  set -eu
+  temp=$(mktemp -d)
+  trap 'rm -rf "$temp"' EXIT
+  docker build --target runner --iidfile "$temp/image.id" .
+  .github/scripts/check-image-readiness.sh "$(cat "$temp/image.id")" "$(node -p "require('./package.json').version")"
+)
+```
 
 ## Local Development
 

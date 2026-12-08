@@ -147,12 +147,12 @@ commit only the intended PNG changes, then rerun the local gate and CI.
    - Create a branch off `main`, run `npm version <version> --no-git-tag-version`, commit `package.json` + `package-lock.json`, push.
    - Open a PR into `main` (`mcp__github__create_pull_request`) and merge it (`mcp__github__merge_pull_request`, squash).
 3. **Trigger the release workflow**: `mcp__github__actions_run_trigger`, method `run_workflow`, `workflow_id: release.yml`, `ref: main`, `inputs: {"version": "<version>"}`. It runs the full test gate (lint, type-check, unit, E2E), checks `package.json` matches the input version, tags `vX.Y.Z`, creates the GitHub Release, then calls the Docker workflow.
-4. **Docker publish and verification**: `release.yml` calls `.github/workflows/publish.yml` as a dependent reusable workflow. It pushes the image and verifies its GHCR manifests before the release run can succeed. GitHub UI releases still trigger `publish.yml` through `release: published`; the workflow remains manually runnable for recovery.
-5. **Verify**: a successful Create Release run already includes verified Docker publication. Check the new tag/release and inspect GHCR when needed: `vX.Y.Z`, `X.Y.Z`, and `X.Y` must exist; stable releases must also update `latest`.
+4. **Docker publish and verification**: `release.yml` calls `.github/workflows/publish.yml` as a dependent reusable workflow. It runs the auth-enabled readiness test against the built digest before assigning any tags, then verifies each intended GHCR tag against that digest. GitHub UI releases trigger `publish.yml` from the release tag. For recovery, use the updated workflow from main.
+5. **Verify**: a successful Create Release run already includes verified Docker publication. Check the new tag/release. The first stable Create Release run on main updates `vX.Y.Z`, `X.Y.Z`, `X.Y` and `latest`. Prereleases, UI releases and recovery runs publish only the two exact tags under the hardened workflow.
 
 If `release.yml`'s "Verify package.json version matches input" step fails, it means step 2 was skipped or used the wrong version — fix the PR, then re-run.
 
-If Docker publication fails, the tag and GitHub Release remain but the release run is marked failed. Fix the cause, manually run `publish.yml` for the existing `vX.Y.Z` tag, then confirm its expected GHCR tags.
+If Docker publication fails, the tag and GitHub Release remain but the release run is marked failed. Fix the cause and start a fresh `publish.yml` dispatch on updated main with the existing `vX.Y.Z` tag as input. Verify the two exact tags. Historical workflow revisions retain their original alias behavior. See [Docker recovery](docs/DOCKER_RELEASES.md#alternative-publishing-a-pre-existing-manual-release) for the command and readiness requirements.
 
 ---
 

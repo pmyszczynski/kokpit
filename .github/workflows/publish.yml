@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to publish (e.g., v0.2.6). Needed because releases created by GITHUB_TOKEN (our Create Release workflow) do not auto-trigger this workflow — GitHub suppresses events authored by GITHUB_TOKEN to prevent recursive runs.'
+        description: Existing GitHub Release tag to rebuild under its two exact tags. Select main as the workflow branch.
         required: true
         type: string
 
@@ -54,12 +54,19 @@ jobs:
       - name: Resolve release info
         id: release_info
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            IS_PRERELEASE="${{ github.event.release.prerelease }}"
-          else
-            IS_PRERELEASE=$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)
+          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected a versioned release tag such as v0.35.3"
+            exit 1
           fi
-          echo "prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          is_prerelease=$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)
+          promote=false
+          # A reusable workflow inherits the caller's workflow reference.
+          if [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" &&
+                "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 &&
+                "$is_prerelease" == false && "$TAG" != *-* ]]; then
+            promote=true
+          fi
+          echo "promote=$promote" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -79,11 +86,12 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ github.event.release.tag_name || inputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name || inputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name || inputs.tag }},enable=${{ steps.release_info.outputs.promote == 'true' }}
             type=raw,value=${{ github.event.release.tag_name || inputs.tag }}
-            type=raw,value=latest,enable=${{ steps.release_info.outputs.prerelease != 'true' }}
+            type=raw,value=latest,enable=${{ steps.release_info.outputs.promote == 'true' }}
 
       - name: Build release image by digest
         id: build
@@ -129,32 +137,24 @@ jobs:
 
       - name: Verify published image tags
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          IS_PRERELEASE: ${{ steps.release_info.outputs.prerelease }}
+          TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -o pipefail
-          VERSION="${TAG#v}"
-          tags=("$TAG" "$VERSION")
-          if [ "$IS_PRERELEASE" != "true" ]; then
-            tags+=("${VERSION%.*}" latest)
-          fi
-
-          for tag in "${tags[@]}"; do
+          while IFS= read -r tag; do
             for attempt in 1 2 3 4 5 6; do
-              if hash=$(docker buildx imagetools inspect --raw "$IMAGE:$tag" | sha256sum) &&
+              if hash=$(docker buildx imagetools inspect --raw "$tag" | sha256sum) &&
                  [[ "sha256:${hash%% *}" == "$DIGEST" ]]; then
-                echo "Verified $IMAGE:$tag at $DIGEST"
+                echo "Verified $tag at $DIGEST"
                 break
               fi
 
               if [ "$attempt" = "6" ]; then
-                echo "::error::Timed out waiting for $IMAGE:$tag at $DIGEST"
+                echo "::error::Timed out waiting for $tag at $DIGEST"
                 exit 1
               fi
 
-              echo "Waiting for $IMAGE:$tag (attempt $attempt of 6)"
+              echo "Waiting for $tag (attempt $attempt of 6)"
               sleep 10
             done
-          done
+          done <<< "$TAGS"
