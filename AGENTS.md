@@ -101,12 +101,15 @@ An API-created PR can also have no CI run at all. On PR #71, opening it through
 `mcp__github__create_pull_request` produced zero `ci.yml` runs while CodeQL and
 GitGuardian reported. A later push triggered `synchronize` and CI ran.
 
-**Practical rule:** after opening a PR programmatically, do not assume CI ran.
-Check `mcp__github__pull_request_read` with `method: get_check_runs` against the
-PR — that is the authoritative view. (`list_workflow_runs` filtered by branch has
-returned `total_count: 0` for runs that existed; don't diagnose from it.) If the
-`ci.yml` jobs are absent, either mark the PR ready for review or push a commit
-(`synchronize`). Run the complete local gate before pushing, then inspect the
+After opening a PR programmatically, inspect the checks for its current head
+(`pull_request_read` with `get_check_runs`). If `ci.yml` jobs are missing,
+check the PR for **Approve workflows to run** and its Actions run for
+`action_required`. If approval is pending, report the run to a maintainer
+with write access and wait for their decision. Only if there is no CI run
+for this head should you trigger one by marking a draft ready or pushing
+the next commit. A branch-filtered run list alone can miss existing runs.
+
+Run the complete local gate before pushing, then inspect the
 actual PR checks. Local validation catches failures early; GitHub CI is the
 independent confirmation and must still be green before handoff.
 

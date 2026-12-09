@@ -121,7 +121,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Manual recovery can target an older release without the probe script.
+      # On release.published, the tag selects both the workflow and its probe.
+      # A fresh dispatch on updated main pins the probe to the dispatch SHA while
+      # the image checkout above uses the input tag. Old tags retain their workflow.
       - name: Check out the readiness test from the workflow revision
         uses: actions/checkout@v6
         with:
