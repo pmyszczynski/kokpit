@@ -168,6 +168,17 @@ test.describe.serial("authentication flow", () => {
 
   test("signed-in dashboard loads Unraid stats from the GraphQL service", async ({ page, request }) => {
     const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
+    await goto(page, "/login");
+    await page.getByPlaceholder("Username").fill(ADMIN.username);
+    await page.getByPlaceholder("Password").fill(ADMIN.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL("/");
+    const publishedRevision = async (): Promise<string | null> => {
+      const result = await page.request.get("/api/config/revision");
+      return result.ok() ? (await result.json()).revision : null;
+    };
+    const originalRevision = await publishedRevision();
+    expect(originalRevision).toBeTruthy();
     const original = await readFile(configPath, "utf8");
     const key = "synthetic-unraid-e2e";
     const upstream = createServer(async (req, res) => {
@@ -201,13 +212,13 @@ test.describe.serial("authentication flow", () => {
       Object.assign(config, fixture);
       config.service_tiles[0].footprint = { columnSpan: 3, rowSpan: 4 };
       await writeFile(configPath, stringify(config));
+      await expect.poll(async () => {
+        const revision = await publishedRevision();
+        return Boolean(revision && revision !== originalRevision);
+      }).toBe(true);
       const endpoint = `/api/widget?tile_id=${fixture.service_tiles[0].id}&widget_type=unraid-stats`;
       expect((await request.get(endpoint)).status()).toBe(401);
-      await goto(page, "/login");
-      await page.getByPlaceholder("Username").fill(ADMIN.username);
-      await page.getByPlaceholder("Password").fill(ADMIN.password);
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page).toHaveURL("/");
+      await page.reload();
       const tile = page.getByLabel("Unraid stats", { exact: true });
       await expect(tile.locator('[data-field="used"]')).toContainText("4.0 GiB");
       await expect(tile.locator('[data-field="parity"]')).toContainText("Paused");
@@ -219,6 +230,7 @@ test.describe.serial("authentication flow", () => {
       await writeFile(configPath, original);
       upstream.closeAllConnections();
       await new Promise<void>((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
+      await expect.poll(publishedRevision).toBe(originalRevision);
     }
   });
 
