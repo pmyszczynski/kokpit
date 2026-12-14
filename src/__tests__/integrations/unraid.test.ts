@@ -25,6 +25,7 @@ const BASE_ARRAY = {
   capacity: {
     kilobytes: { total: 10_000_000, used: 4_000_000 },
   },
+  parityCheckStatus: { status: "COMPLETED", errors: 0, date: "2026-06-01" },
   disks: [
     { type: "Data", status: "DISK_OK" },
     { type: "Data", status: "DISK_OK" },
@@ -35,9 +36,6 @@ const BASE_ARRAY = {
 const BASE_VARS = {
   mdNumDisks: 2,
   mdNumInvalid: 0,
-  parity1status: "",
-  parity1errors: 0,
-  parity1date: "2026-06-01",
 };
 
 // ---------------------------------------------------------------------------
@@ -65,7 +63,7 @@ describe("fetchStats", () => {
     expect(result.usedBytes).toBe(4_000_000 * 1024);
     expect(result.diskCount).toBe(2);
     expect(result.diskErrors).toBe(0);
-    expect(result.parityStatus).toBe("");
+    expect(result.parityStatus).toBe("COMPLETED");
     expect(result.parityErrors).toBe(0);
     expect(result.parityDate).toBe("2026-06-01");
   });
@@ -81,10 +79,13 @@ describe("fetchStats", () => {
     const [url, options] = mockFetch.mock.calls[0];
     expect(url).toContain("/graphql");
     expect(options.method).toBe("POST");
-    expect(options.headers.Authorization).toBe("Bearer abc123secret");
+    expect(options.headers["x-api-key"]).toBe(BASE_CONFIG.api_key);
+    expect(options.headers).not.toHaveProperty("Authorization");
+    expect(options.redirect).toBe("manual");
     expect(options.headers["Content-Type"]).toBe("application/json");
     const body = JSON.parse(options.body);
-    expect(body.query).toContain("array");
+    expect(body.query).toContain("parityCheckStatus");
+    expect(body.query).not.toContain("parity1");
   });
 
   it("falls back to counting Data disks when vars.mdNumDisks is null", async () => {
@@ -121,6 +122,24 @@ describe("fetchStats", () => {
     expect(result.diskErrors).toBe(1);
   });
 
+  it("reads Long strings, uppercase disk types and nullable measurements from the current API", async () => {
+    const array = { ...BASE_ARRAY, capacity: { kilobytes: { total: "4096", used: "0" } },
+      parityCheckStatus: { status: "NEVER_RUN", date: null, errors: null },
+      disks: [{ type: "DATA", status: null }, { type: "PARITY", status: "DISK_OK" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(makeGraphqlResponse({
+      array, vars: { mdNumInvalid: null, mdNumDisks: null },
+    })));
+    expect(await fetchStats(BASE_CONFIG)).toMatchObject({ totalBytes: 4194304, usedBytes: 0,
+      diskCount: 1, diskErrors: null, parityStatus: "NEVER_RUN", parityErrors: null, parityDate: null });
+  });
+
+  it.each(["", " ", "-1", "1.2", "1e6", "9007199254740992", null])(
+    "rejects invalid or unsafe capacity %j", async total => {
+      const array = { ...BASE_ARRAY, capacity: { kilobytes: { total, used: 0 } } };
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(makeGraphqlResponse({ array, vars: BASE_VARS })));
+      await expect(fetchStats(BASE_CONFIG)).rejects.toThrow();
+    });
+
   it("uses vars.mdNumDisks/mdNumInvalid directly when present", async () => {
     const vars = { ...BASE_VARS, mdNumDisks: 5, mdNumInvalid: 2 };
     vi.stubGlobal(
@@ -132,6 +151,20 @@ describe("fetchStats", () => {
 
     expect(result.diskCount).toBe(5);
     expect(result.diskErrors).toBe(2);
+  });
+
+  it("keeps basic stats on older schemas that specifically reject the parity field", async () => {
+    const array = { ...BASE_ARRAY, parityCheckStatus: undefined };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ errors: [{
+        message: 'Cannot query field "parityCheckStatus" on type "Array".',
+        extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+      }] }) })
+      .mockResolvedValueOnce(makeGraphqlResponse({ array, vars: BASE_VARS }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await fetchStats(BASE_CONFIG)).toMatchObject({ diskCount: 2, parityStatus: null, parityErrors: null });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body).query).not.toContain("parityCheckStatus");
   });
 
   it("throws when the HTTP response is non-ok", async () => {
@@ -201,14 +234,14 @@ describe("fetchStats", () => {
     expect(options.signal).toBe(controller.signal);
   });
 
-  it("sets parityStatus/parityErrors/parityDate to null when absent from vars", async () => {
+  it("sets parityStatus/parityErrors/parityDate to null when no check is reported", async () => {
     const vars = {
       mdNumDisks: 2,
       mdNumInvalid: 0,
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(makeGraphqlResponse({ array: BASE_ARRAY, vars }))
+      vi.fn().mockResolvedValue(makeGraphqlResponse({ array: { ...BASE_ARRAY, parityCheckStatus: null }, vars }))
     );
 
     const result = await fetchStats(BASE_CONFIG);

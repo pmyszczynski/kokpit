@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import Database from "better-sqlite3";
 import path from "path";
 import bcrypt from "bcryptjs";
@@ -162,6 +164,74 @@ test.describe.serial("authentication flow", () => {
     await expect(page.locator(".edit-bar")).toBeVisible();
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(page.locator(".edit-bar")).toBeHidden();
+  });
+
+  test("signed-in dashboard loads Unraid stats from the GraphQL service", async ({ page, request }) => {
+    const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
+    await goto(page, "/login");
+    await page.getByPlaceholder("Username").fill(ADMIN.username);
+    await page.getByPlaceholder("Password").fill(ADMIN.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL("/");
+    const publishedRevision = async (): Promise<string | null> => {
+      const result = await page.request.get("/api/config/revision");
+      return result.ok() ? (await result.json()).revision : null;
+    };
+    const originalRevision = await publishedRevision();
+    expect(originalRevision).toBeTruthy();
+    const original = await readFile(configPath, "utf8");
+    const key = "synthetic-unraid-e2e";
+    const upstream = createServer(async (req, res) => {
+      if (req.method !== "POST" || req.url !== "/graphql" || req.headers["x-api-key"] !== key) {
+        res.writeHead(403).end();
+        return;
+      }
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { query } = JSON.parse(Buffer.concat(chunks).toString());
+      if (!query.includes("parityCheckStatus") || query.includes("parity1")) {
+        res.writeHead(400).end();
+        return;
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ data: {
+        array: { state: "STARTED", capacity: { kilobytes: { total: "8388608", used: "4194304" } },
+          disks: [{ type: "DATA", status: null }], parityCheckStatus: { status: "PAUSED", date: null, errors: null } },
+        vars: { mdNumDisks: null, mdNumInvalid: null },
+      } }));
+    });
+    upstream.listen(0, "127.0.0.1");
+    try {
+      await once(upstream, "listening");
+      const address = upstream.address();
+      if (!address || typeof address === "string") throw new Error("Expected TCP fixture");
+      const config = parse(original);
+      const fixture = schemaV2Fixtures([{ name: "Fixture Unraid", widget: {
+        type: "unraid-stats", config: { url: `http://127.0.0.1:${address.port}`, api_key: key },
+      } }]);
+      Object.assign(config, fixture);
+      config.service_tiles[0].footprint = { columnSpan: 3, rowSpan: 4 };
+      await writeFile(configPath, stringify(config));
+      await expect.poll(async () => {
+        const revision = await publishedRevision();
+        return Boolean(revision && revision !== originalRevision);
+      }).toBe(true);
+      const endpoint = `/api/widget?tile_id=${fixture.service_tiles[0].id}&widget_type=unraid-stats`;
+      expect((await request.get(endpoint)).status()).toBe(401);
+      await page.reload();
+      const tile = page.getByLabel("Unraid stats", { exact: true });
+      await expect(tile.locator('[data-field="used"]')).toContainText("4.0 GiB");
+      await expect(tile.locator('[data-field="parity"]')).toContainText("Paused");
+      await expect(tile.locator('[data-field="disks"] .widget-stat__value')).toHaveText("1");
+      for (const field of ["errors", "parityErrors"]) {
+        await expect(tile.locator(`[data-field="${field}"] .widget-stat__value`)).toHaveText("—");
+      }
+    } finally {
+      await writeFile(configPath, original);
+      upstream.closeAllConnections();
+      await new Promise<void>((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
+      await expect.poll(publishedRevision).toBe(originalRevision);
+    }
   });
 
   test("authenticated settings can test a Plex connection and report its result", async ({ page, request }) => {
