@@ -1843,7 +1843,7 @@ The [API reference](https://learn.netdata.cloud/api) and [query reference](https
 
 Displays array state, used/total storage, disk count, disk errors, and parity check status from an Unraid server.
 
-**Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Copy the key into the editor without a `Bearer` prefix. Unraid's GraphQL API must be reachable from the Kokpit container.
+**Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Enter the bare key and the final base URL reachable from Kokpit. Kokpit POSTs to `/graphql` using `x-api-key` and does not follow redirects on that request.
 
 The Add/Edit Service form includes a numbered setup guide, help under each connection field, and expandable troubleshooting. Enter the server's base URL, then use **Test connection** and save. The developer GraphQL Sandbox is optional. See the [setup guidance proposal](docs/integration-setup-guidance-proposal.md) for the pilot and per-widget rollout plan, and [Unraid's API documentation](https://docs.unraid.net/API/how-to-use-the-api/) for upstream settings.
 

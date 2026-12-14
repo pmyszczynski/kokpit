@@ -16,11 +16,17 @@ export interface UnraidStats {
   totalBytes: number;
   usedBytes: number;
   diskCount: number;
-  diskErrors: number;
+  diskErrors: number | null;
   parityStatus: string | null;
   parityErrors: number | null;
   parityDate: string | null;
 }
+
+const count = z.number().int().nonnegative();
+// Unraid serializes its Long capacity scalars as decimal strings. Older
+// responses also use JSON numbers. Keep the resulting byte count exact.
+const kilobytes = z.union([count, z.string().regex(/^[0-9]+$/).transform(Number)])
+  .refine(value => Number.isSafeInteger(value * 1024), "Invalid kilobyte count");
 
 const UnraidResponseSchema = z.object({
   data: z.object({
@@ -28,34 +34,38 @@ const UnraidResponseSchema = z.object({
       state: z.string(),
       capacity: z.object({
         kilobytes: z.object({
-          total: z.number(),
-          used: z.number(),
+          total: kilobytes,
+          used: kilobytes,
         }),
       }),
+      parityCheckStatus: z.object({
+        status: z.string().min(1),
+        errors: count.nullable(),
+        date: z.string().nullable(),
+      }).nullish(),
       disks: z.array(
         z.object({
           type: z.string(),
-          status: z.string(),
+          status: z.string().nullable(),
         })
       ),
     }),
     vars: z.object({
-      mdNumDisks: z.number().optional().nullable(),
-      mdNumInvalid: z.number().optional().nullable(),
-      parity1status: z.string().optional().nullable(),
-      parity1errors: z.number().optional().nullable(),
-      parity1date: z.string().optional().nullable(),
+      mdNumDisks: count.nullish(),
+      mdNumInvalid: count.nullish(),
     }),
   }),
 });
 
-const GRAPHQL_QUERY = `
+function statsQuery(includeParity: boolean) {
+  return `
 query KokpitStats {
   array {
     state
     capacity {
       kilobytes { total used }
     }
+    ${includeParity ? "parityCheckStatus { status errors date }" : ""}
     disks {
       type
       status
@@ -64,17 +74,23 @@ query KokpitStats {
   vars {
     mdNumDisks
     mdNumInvalid
-    parity1status
-    parity1errors
-    parity1date
   }
 }
 `.trim();
+}
 
-export async function fetchStats(
+const missingParityField = z.object({
+  errors: z.array(z.object({
+    message: z.string().regex(/^Cannot query field "parityCheckStatus" on type "Array"\./),
+    extensions: z.object({ code: z.literal("GRAPHQL_VALIDATION_FAILED") }),
+  })).length(1),
+});
+
+async function requestStats(
   config: UnraidConfig,
+  includeParity: boolean,
   signal?: AbortSignal
-): Promise<UnraidStats> {
+) {
   const base = config.url.endsWith("/") ? config.url : `${config.url}/`;
   const url = new URL("graphql", base).toString();
 
@@ -82,13 +98,13 @@ export async function fetchStats(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${config.api_key}`,
+      "x-api-key": config.api_key,
     },
-    body: JSON.stringify({ query: GRAPHQL_QUERY }),
+    body: JSON.stringify({ query: statsQuery(includeParity) }),
     signal,
   });
 
-  if (!response.ok) {
+  if (!response.ok && response.status !== 400) {
     throw new Error(`Unraid responded with ${response.status}`);
   }
 
@@ -96,8 +112,21 @@ export async function fetchStats(
   try {
     raw = await response.json();
   } catch {
+    if (!response.ok) throw new Error(`Unraid responded with ${response.status}`);
     throw new Error("Unraid returned invalid JSON from the GraphQL endpoint.");
   }
+
+  return { raw, response };
+}
+
+export async function fetchStats(config: UnraidConfig, signal?: AbortSignal): Promise<UnraidStats> {
+  let { raw, response } = await requestStats(config, true, signal);
+  // Older schemas can still supply storage statistics. Retry only when
+  // validation rejected that one optional selection before execution.
+  if (missingParityField.safeParse(raw).success) {
+    ({ raw, response } = await requestStats(config, false, signal));
+  }
+  if (!response.ok) throw new Error(`Unraid responded with ${response.status}`);
 
   if (
     raw !== null &&
@@ -115,19 +144,21 @@ export async function fetchStats(
   const parsed = UnraidResponseSchema.parse(raw);
   const { array, vars } = parsed.data;
 
-  const dataDisks = array.disks.filter((d) => d.type === "Data");
-  const diskErrors = dataDisks.filter(
-    (d) => d.status !== "DISK_OK" && d.status !== "DISK_NP"
-  ).length;
+  const dataDisks = array.disks.filter(disk => disk.type.toUpperCase() === "DATA");
+  // A partial inventory cannot establish an exact error count.
+  const diskErrors = vars.mdNumInvalid ?? (!dataDisks.length || dataDisks.some(disk => !disk.status)
+    ? null
+    : dataDisks.filter(disk => disk.status !== "DISK_OK" && disk.status !== "DISK_NP").length);
+  const parity = array.parityCheckStatus;
 
   return {
     arrayState: array.state,
     totalBytes: array.capacity.kilobytes.total * 1024,
     usedBytes: array.capacity.kilobytes.used * 1024,
     diskCount: vars.mdNumDisks ?? dataDisks.length,
-    diskErrors: vars.mdNumInvalid ?? diskErrors,
-    parityStatus: vars.parity1status ?? null,
-    parityErrors: vars.parity1errors ?? null,
-    parityDate: vars.parity1date ?? null,
+    diskErrors,
+    parityStatus: parity?.status ?? null,
+    parityErrors: parity?.errors ?? null,
+    parityDate: parity?.date ?? null,
   };
 }

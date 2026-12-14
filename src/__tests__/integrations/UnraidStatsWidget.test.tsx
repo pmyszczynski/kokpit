@@ -128,6 +128,17 @@ describe("UnraidStatsWidget", () => {
     expect(screen.getByText("2026-06-01")).toBeInTheDocument();
   });
 
+  it.each([
+    ["RUNNING", null, "warning"], ["PAUSED", null, "warning"], ["FAILED", null, "alert"],
+    ["COMPLETED", 0, "positive"], ["COMPLETED", null, "neutral"], ["COMPLETED", 1, "alert"],
+    ["CANCELLED", null, "neutral"], ["NEVER_RUN", null, "neutral"],
+  ] as const)("renders %s with %s errors as %s", (parityStatus, parityErrors, tone) => {
+    const { container } = render(<UnraidStatsWidget data={{ ...SAMPLE_STATS, parityStatus, parityErrors, diskErrors: null }}
+      loading={false} error={null} refresh={noop} />);
+    expect(container.querySelector('[data-field="parity"]')).toHaveClass(`widget-stat--tone-${tone}`);
+    expect(container.querySelector('[data-field="errors"] .widget-stat__value')).toHaveTextContent("—");
+  });
+
   it("shows missing parity as unavailable rather than a healthy result", () => {
     const { container } = render(
       <UnraidStatsWidget
