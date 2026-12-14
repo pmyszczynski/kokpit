@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import Database from "better-sqlite3";
@@ -36,6 +36,51 @@ async function selectSettingsTab(page: Page, tab: "Services" | "Auth", heading: 
     await page.getByRole("button", { name: tab, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
+}
+
+async function checkSignedInWidget(
+  page: Page, request: APIRequestContext, upstream: ReturnType<typeof createServer>, widgetType: string,
+  fields: Record<string, string>, checkTile: () => Promise<void>,
+) {
+  const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
+  await goto(page, "/login");
+  await page.getByPlaceholder("Username").fill(ADMIN.username);
+  await page.getByPlaceholder("Password").fill(ADMIN.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/");
+  const publishedRevision = async (): Promise<string | null> => {
+    const result = await page.request.get("/api/config/revision");
+    return result.ok() ? (await result.json()).revision : null;
+  };
+  const originalRevision = await publishedRevision();
+  expect(originalRevision).toBeTruthy();
+  const original = await readFile(configPath, "utf8");
+  upstream.listen(0, "127.0.0.1");
+  try {
+    await once(upstream, "listening");
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP fixture");
+    const config = parse(original);
+    const fixture = schemaV2Fixtures([{ name: "Widget fixture", widget: {
+      type: widgetType, config: { url: `http://127.0.0.1:${address.port}`, ...fields },
+    } }]);
+    Object.assign(config, fixture);
+    config.service_tiles[0].footprint = { columnSpan: 3, rowSpan: 4 };
+    await writeFile(configPath, stringify(config));
+    await expect.poll(async () => {
+      const revision = await publishedRevision();
+      return Boolean(revision && revision !== originalRevision);
+    }).toBe(true);
+    const endpoint = `/api/widget?tile_id=${fixture.service_tiles[0].id}&widget_type=${widgetType}`;
+    expect((await request.get(endpoint)).status()).toBe(401);
+    await page.reload();
+    await checkTile();
+  } finally {
+    await writeFile(configPath, original);
+    upstream.closeAllConnections();
+    await new Promise<void>((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
+    await expect.poll(publishedRevision).toBe(originalRevision);
+  }
 }
 
 // Tests run serially so each builds on the DB state left by the previous one.
@@ -167,19 +212,6 @@ test.describe.serial("authentication flow", () => {
   });
 
   test("signed-in dashboard loads Unraid stats from the GraphQL service", async ({ page, request }) => {
-    const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
-    await goto(page, "/login");
-    await page.getByPlaceholder("Username").fill(ADMIN.username);
-    await page.getByPlaceholder("Password").fill(ADMIN.password);
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL("/");
-    const publishedRevision = async (): Promise<string | null> => {
-      const result = await page.request.get("/api/config/revision");
-      return result.ok() ? (await result.json()).revision : null;
-    };
-    const originalRevision = await publishedRevision();
-    expect(originalRevision).toBeTruthy();
-    const original = await readFile(configPath, "utf8");
     const key = "synthetic-unraid-e2e";
     const upstream = createServer(async (req, res) => {
       if (req.method !== "POST" || req.url !== "/graphql" || req.headers["x-api-key"] !== key) {
@@ -200,25 +232,7 @@ test.describe.serial("authentication flow", () => {
         vars: { mdNumDisks: null, mdNumInvalid: null },
       } }));
     });
-    upstream.listen(0, "127.0.0.1");
-    try {
-      await once(upstream, "listening");
-      const address = upstream.address();
-      if (!address || typeof address === "string") throw new Error("Expected TCP fixture");
-      const config = parse(original);
-      const fixture = schemaV2Fixtures([{ name: "Fixture Unraid", widget: {
-        type: "unraid-stats", config: { url: `http://127.0.0.1:${address.port}`, api_key: key },
-      } }]);
-      Object.assign(config, fixture);
-      config.service_tiles[0].footprint = { columnSpan: 3, rowSpan: 4 };
-      await writeFile(configPath, stringify(config));
-      await expect.poll(async () => {
-        const revision = await publishedRevision();
-        return Boolean(revision && revision !== originalRevision);
-      }).toBe(true);
-      const endpoint = `/api/widget?tile_id=${fixture.service_tiles[0].id}&widget_type=unraid-stats`;
-      expect((await request.get(endpoint)).status()).toBe(401);
-      await page.reload();
+    await checkSignedInWidget(page, request, upstream, "unraid-stats", { api_key: key }, async () => {
       const tile = page.getByLabel("Unraid stats", { exact: true });
       await expect(tile.locator('[data-field="used"]')).toContainText("4.0 GiB");
       await expect(tile.locator('[data-field="parity"]')).toContainText("Paused");
@@ -226,12 +240,41 @@ test.describe.serial("authentication flow", () => {
       for (const field of ["errors", "parityErrors"]) {
         await expect(tile.locator(`[data-field="${field}"] .widget-stat__value`)).toHaveText("—");
       }
-    } finally {
-      await writeFile(configPath, original);
-      upstream.closeAllConnections();
-      await new Promise<void>((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
-      await expect.poll(publishedRevision).toBe(originalRevision);
-    }
+    });
+  });
+
+  test("signed-in Kopia tile reports current collection and every expected source", async ({ page, request }) => {
+    const upstream = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const query = new URLSearchParams(Buffer.concat(chunks).toString()).get("query");
+      if (req.method !== "POST" || req.url !== "/api/v1/query" || !query?.includes('source=~"docs|images|absent"')) {
+        res.writeHead(400).end();
+        return;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const old = now - 49 * 3600;
+      const metric = (name: string, value: number, source?: string) => ({
+        metric: { __name__: "kopia_" + name, ...(source ? { source } : {}) }, value: [now, String(value)],
+      });
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ status: "success", data: { resultType: "vector", result: [
+        metric("collection_success", 1), metric("collection_timestamp_seconds", now - 15),
+        metric("source_present", 1, "docs"), metric("last_snapshot_success", 1, "docs"),
+        metric("last_snapshot_timestamp_seconds", old, "docs"), metric("last_success_timestamp_seconds", old, "docs"),
+        metric("source_present", 0, "images"),
+      ] } }));
+    });
+    await checkSignedInWidget(page, request, upstream, "kopia-snapshots", { sources: "docs, images, absent" }, async () => {
+      const tile = page.getByLabel("Kopia local snapshots", { exact: true });
+      await expect(tile).toContainText("Collection current");
+      await expect(tile).toContainText("0/3 recent");
+      const rows = tile.getByRole("listitem");
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(0)).toContainText(/docs.*Over 48 hours old.*Last success: .* UTC/);
+      await expect(rows.nth(1)).toContainText(/images.*No catalogued snapshot/);
+      await expect(rows.nth(2)).toContainText(/absent.*Snapshot data unavailable/);
+    });
   });
 
   test("authenticated settings can test a Plex connection and report its result", async ({ page, request }) => {
