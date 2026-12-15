@@ -1841,7 +1841,7 @@ The [API reference](https://learn.netdata.cloud/api) and [query reference](https
 
 ### Unraid
 
-Displays array state, used/total storage, disk count, disk errors, and parity check status from an Unraid server.
+Displays array state, used/total storage, disk count, device I/O errors, and parity check status from an Unraid server. The I/O counter sums the data and parity devices. An incomplete inventory or unavailable counter displays a dash. Array and member warnings are shown independently of I/O and parity-check errors.
 
 **Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Enter the bare key and the final base URL reachable from Kokpit. Kokpit POSTs to `/graphql` using `x-api-key` and does not follow redirects on that request.
 
@@ -1854,10 +1854,10 @@ New editor tiles start at **Compact (3×2)**. Shared cards use the same 2/3/6 pr
 | Footprint | Stats |
 | --- | --- |
 | Compact (3×2) | Array, Used / total storage |
-| Wide (6×2) | Array, Used / total storage, Errors |
-| Detailed (3×4) | Array / Used, Disks / Errors, Parity / Parity Errors |
+| Wide (6×2) | Array, Used / total storage, Disk I/O Errors |
+| Detailed (3×4) | Array / Used, Disks / Disk I/O Errors, Parity / Parity Errors |
 
-Existing large **6×4** tiles retain their saved canvas and show all six measurements. Legacy configurations without valid geometry retain 6×4. Storage stays in binary B/KiB/MiB/GiB/TiB units with its used percentage and total; parity retains its reported date. Missing parity measurements show “—”, separately from zero errors. The Array card shows the array state. Compact/Wide add a short “Needs attention” indicator for reported problems, with the disk/parity counts available on hover or keyboard focus; Detailed keeps those counts in the dedicated error cards. Active arrays are green, storage/inventory blue, positive errors red, and stopped/unknown or missing states neutral. A running parity check is amber. Successful data stays visible with a separate refresh warning; polling remains 30 seconds.
+Existing large **6×4** tiles retain their saved canvas and show all six measurements. Legacy configurations without valid geometry retain 6×4. Storage stays in binary B/KiB/MiB/GiB/TiB units with its used percentage and total; parity retains its reported date. Missing parity measurements show “—”, separately from zero errors. The Array card shows the array state. All layouts flag degraded array states and missing or disabled assigned members. Compact and Wide also flag reported I/O or parity errors on the Array card. Detailed keeps those counts in separate cards. A started array with healthy members is green. Uncertain member health is neutral. A running parity check is amber. Successful data stays visible with a separate refresh warning; polling remains 30 seconds.
 
 ```yaml
 services:
@@ -1891,8 +1891,8 @@ service_tiles:
 | ------ | -------------------------------------------------------------- |
 | Array  | Current array state (started, stopped, etc.)                  |
 | Used   | Used / total array storage, with percentage                   |
-| Disks  | Number of data disks in the array                              |
-| Errors | Disks reporting an error status                                |
+| Disks | Reported MD disk count, falling back to the visible data-disk count when unavailable |
+| Disk I/O Errors | Sum of device-driver I/O error counters on data and parity members. Displays “—” for incomplete inventory or missing or unsafe counters. |
 | Parity | Reported parity status and date; “—” when unavailable |
 | Parity Errors | Reported parity error count; “—” when unavailable |
 

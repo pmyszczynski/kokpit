@@ -12,7 +12,7 @@ const SAMPLE_STATS: UnraidStats = {
   totalBytes: 16 * GiB,
   usedBytes: 8 * GiB,
   diskCount: 4,
-  diskErrors: 0,
+  diskErrors: 0, memberHealth: "ok",
   parityStatus: "STARTED",
   parityErrors: 0,
   parityDate: "2026-06-01",
@@ -35,7 +35,15 @@ describe("UnraidStatsWidget", () => {
       footprint={{ columnSpan: 3, rowSpan: 2 }} loading={false} error={null} refresh={noop} />);
     expect(container.querySelector('[data-field="array"]')).toHaveClass("widget-stat--tone-alert");
     expect(screen.getByText("Needs attention")).toHaveClass("widget-stat__label");
-    expect(container.querySelector('[data-field="array"] .widget-stat__value')).toHaveAccessibleDescription("Array: Started; disk errors: 2; parity errors: 3");
+    expect(container.querySelector('[data-field="array"] .widget-stat__value')).toHaveAccessibleDescription("Array: Started; member status: ok; disk I/O errors: 2; parity errors: 3");
+  });
+
+  it.each([0, null])("flags a degraded member in the detailed layout with I/O count %j", diskErrors => {
+    const { container } = render(<UnraidStatsWidget data={{ ...SAMPLE_STATS, diskErrors, memberHealth: "attention" }}
+      footprint={{ columnSpan: 3, rowSpan: 4 }} loading={false} error={null} refresh={noop} />);
+    expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    expect(container.querySelector('[data-field="array"]')).toHaveClass("widget-stat--tone-alert");
+    expect(container.querySelector('[data-field="errors"] .widget-stat__value')).toHaveTextContent(String(diskErrors ?? "—"));
   });
 
   it("keeps missing parity measurements neutral and distinct from zero errors", () => {
@@ -47,7 +55,9 @@ describe("UnraidStatsWidget", () => {
     }
   });
 
-  it.each([["STARTED", "positive"], ["STOPPED", "neutral"], ["STOPPED_INVALID", "alert"], ["UNKNOWN_STATE", "neutral"]])(
+  it.each([["STARTED", "positive"], ["STOPPED", "neutral"], ["STOPPED_INVALID", "alert"], ["UNKNOWN_STATE", "neutral"],
+    ["RECON_DISK", "alert"], ["DISABLE_DISK", "alert"], ["SWAP_DSBL", "alert"], ["TOO_MANY_MISSING_DISKS", "alert"],
+    ["PARITY_NOT_BIGGEST", "alert"], ["NEW_DISK_TOO_SMALL", "alert"], ["NO_DATA_DISKS", "alert"], ["DEGRADED", "alert"]])(
     "maps array state %s without inventing health meanings", (arrayState, tone) => {
       const { container } = render(<UnraidStatsWidget data={{ ...SAMPLE_STATS, arrayState }} loading={false} error={null} refresh={noop} />);
       expect(container.querySelector('[data-field="array"]')).toHaveClass(`widget-stat--tone-${tone}`);
@@ -116,7 +126,7 @@ describe("UnraidStatsWidget", () => {
     );
     const errorValue = screen.getByText("2");
     expect(errorValue.className).toContain("unraid-stats-widget__value--error");
-    expect(screen.getByText("Errors")).toBeInTheDocument();
+    expect(screen.getByText("Disk I/O Errors")).toBeInTheDocument();
   });
 
   it("renders the parity block when parityStatus is not null", () => {
