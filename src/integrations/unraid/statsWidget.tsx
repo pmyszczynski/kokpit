@@ -62,20 +62,21 @@ export function UnraidStatsWidget({
   const detailed = footprintName === "3x4" || footprintName === "6x4";
   const parityErrors = data.parityErrors;
   const parity = data.parityStatus?.toUpperCase();
-  const needsAttention = (data.diskErrors ?? 0) > 0 || (parityErrors ?? 0) > 0 || parity === "FAILED";
-  const arrayTone: WidgetStatTone = (!detailed && needsAttention) || data.arrayState.toUpperCase().includes("INVALID")
-    ? "alert" : data.arrayState.toUpperCase() === "STARTED" ? "positive" : "neutral";
+  const degraded = data.memberHealth === "attention" || /INVALID|DEGRADED|RECON_DISK|DISABLE_DISK|SWAP_DSBL|TOO_MANY_MISSING_DISKS|PARITY_NOT_BIGGEST|NEW_DISK_TOO_SMALL|NO_DATA_DISKS/.test(data.arrayState.toUpperCase());
+  const needsAttention = degraded || (data.diskErrors ?? 0) > 0 || (parityErrors ?? 0) > 0 || parity === "FAILED";
+  const arrayTone: WidgetStatTone = (!detailed && needsAttention) || degraded
+    ? "alert" : data.arrayState.toUpperCase() === "STARTED" && data.memberHealth === "ok" ? "positive" : "neutral";
   let parityTone: WidgetStatTone = "neutral";
   if (parity === "FAILED" || (parityErrors ?? 0) > 0) parityTone = "alert";
   else if (parity === "RUNNING" || parity === "PAUSED" || parity === "STARTED") parityTone = "warning";
   else if ((parity === "COMPLETED" || parity === "") && parityErrors === 0) parityTone = "positive";
   const stats = {
-    array: { label: !detailed && needsAttention ? "Needs attention" : "Array", value: formatArrayState(data.arrayState), tone: arrayTone,
-      tooltip: `Array: ${formatArrayState(data.arrayState)}; disk errors: ${data.diskErrors ?? "not reported"}; parity errors: ${parityErrors ?? "not reported"}` },
+    array: { label: degraded || (!detailed && needsAttention) ? "Needs attention" : "Array", value: formatArrayState(data.arrayState), tone: arrayTone,
+      tooltip: `Array: ${formatArrayState(data.arrayState)}; member status: ${data.memberHealth ?? "unknown"}; disk I/O errors: ${data.diskErrors ?? "not reported"}; parity errors: ${parityErrors ?? "not reported"}` },
     used: { label: `Used (${usedPct}%)`, value: formatBytes(data.usedBytes), tone: "info",
       supporting: `/ ${formatBytes(data.totalBytes)}`, tooltip: `${formatBytes(data.usedBytes)} / ${formatBytes(data.totalBytes)} (${usedPct}%)` },
     disks: { label: "Disks", value: data.diskCount, tone: "info" },
-    errors: { label: "Errors", value: data.diskErrors ?? "—", tone: (data.diskErrors ?? 0) > 0 ? "alert" : "neutral" },
+    errors: { label: "Disk I/O Errors", value: data.diskErrors ?? "—", tone: (data.diskErrors ?? 0) > 0 ? "alert" : "neutral" },
     parity: { label: "Parity", value: data.parityStatus === null ? "—" : formatParityStatus(data.parityStatus),
       tone: parityTone, supporting: data.parityDate ?? undefined,
       tooltip: data.parityStatus === null ? "No parity status reported"

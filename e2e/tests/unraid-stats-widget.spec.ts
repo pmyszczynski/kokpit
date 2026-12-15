@@ -8,7 +8,7 @@ const FIXTURE = schemaV2Fixtures([{ name: "Unraid", description: "Array health a
 } }]);
 const TILE_ID = FIXTURE.service_tiles[0].id;
 const STATS = { arrayState: "STARTED", totalBytes: 24 * 1024 ** 4, usedBytes: 12.4 * 1024 ** 4,
-  diskCount: 6, diskErrors: 0, parityStatus: "", parityErrors: 0, parityDate: "2026-10-10" };
+  diskCount: 6, diskErrors: 0, memberHealth: "ok", parityStatus: "", parityErrors: 0, parityDate: "2026-10-10" };
 const THEMES = ["dark", "light", "oled", "high-contrast"] as const;
 const FOOTPRINTS = [{ columnSpan: 3, rowSpan: 2 }, { columnSpan: 6, rowSpan: 2 },
   { columnSpan: 3, rowSpan: 4 }, { columnSpan: 6, rowSpan: 4 }];
@@ -90,7 +90,7 @@ test("Unraid keeps reported problems visible in Compact and Detailed", async ({ 
     }
     const value = array.locator(".widget-stat__value");
     await value.focus();
-    await expect(value).toHaveAccessibleDescription("Array: Started; disk errors: 2; parity errors: 3");
+    await expect(value).toHaveAccessibleDescription("Array: Started; member status: ok; disk I/O errors: 2; parity errors: 3");
     await expect(array.getByRole("tooltip")).toBeVisible();
     await page.keyboard.press("Escape"); await value.blur();
     await expectWidgetStatContrast(tile(page));

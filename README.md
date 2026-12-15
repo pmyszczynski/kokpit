@@ -1841,7 +1841,7 @@ The [API reference](https://learn.netdata.cloud/api) and [query reference](https
 
 ### Unraid
 
-Displays array state, used/total storage, disk count, disk errors, and parity check status from an Unraid server.
+Displays array state, used/total storage, disk count, device I/O errors, and parity check status from an Unraid server. The I/O counter sums the data and parity devices. An incomplete inventory or unavailable counter displays a dash. Array and member warnings are shown independently of I/O and parity-check errors.
 
 **Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Enter the bare key and the final base URL reachable from Kokpit. Kokpit POSTs to `/graphql` using `x-api-key` and does not follow redirects on that request.
 
