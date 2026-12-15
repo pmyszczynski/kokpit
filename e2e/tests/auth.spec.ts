@@ -166,7 +166,10 @@ test.describe.serial("authentication flow", () => {
     await expect(page.locator(".edit-bar")).toBeHidden();
   });
 
-  test("signed-in dashboard loads Unraid stats from the GraphQL service", async ({ page, request }) => {
+  for (const { dataErrors, parityIOErrors, total } of [
+    { dataErrors: 0, parityIOErrors: 0, total: 0 },
+    { dataErrors: 2, parityIOErrors: 5, total: 7 },
+  ]) test(`signed-in Unraid tile sums data and parity I/O counters to ${total}`, async ({ page, request }) => {
     const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
     await goto(page, "/login");
     await page.getByPlaceholder("Username").fill(ADMIN.username);
@@ -196,8 +199,8 @@ test.describe.serial("authentication flow", () => {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ data: {
         array: { state: "STARTED", capacity: { kilobytes: { total: "8388608", used: "4194304" } },
-          disks: [1, 2, 3].map(idx => ({ idx, type: "DATA", status: "DISK_OK", numErrors: "0" })),
-          parities: [{ idx: 0, type: "PARITY", status: "DISK_OK", numErrors: 0 }], parityCheckStatus: { status: "PAUSED", date: null, errors: null } },
+          disks: [1, 2, 3].map(idx => ({ idx, type: "DATA", status: "DISK_OK", numErrors: String(idx === 1 ? dataErrors : 0) })),
+          parities: [{ idx: 0, type: "PARITY", status: "DISK_OK", numErrors: parityIOErrors }], parityCheckStatus: { status: "PAUSED", date: null, errors: null } },
         vars: { mdNumDisks: 4, mdNumMissing: 0, mdNumDisabled: 1 },
       } }));
     });
@@ -225,7 +228,7 @@ test.describe.serial("authentication flow", () => {
       await expect(tile.locator('[data-field="parity"]')).toContainText("Paused");
       await expect(tile.locator('[data-field="disks"] .widget-stat__value')).toHaveText("4");
       await expect(tile.locator('[data-field="errors"]')).toContainText("Disk I/O Errors");
-      await expect(tile.locator('[data-field="errors"] .widget-stat__value')).toHaveText("0");
+      await expect(tile.locator('[data-field="errors"] .widget-stat__value')).toHaveText(String(total));
       await expect(tile.locator('[data-field="parityErrors"] .widget-stat__value')).toHaveText("—");
       await expect(tile.locator('[data-field="array"]')).toHaveClass(/widget-stat--tone-positive/);
     } finally {

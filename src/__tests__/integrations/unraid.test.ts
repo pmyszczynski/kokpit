@@ -137,9 +137,12 @@ describe("fetchStats", () => {
   });
 
   it("preserves missing-member warnings when upstream filters out devices", async () => {
-    expect(await readMembers({ ...BASE_ARRAY, parities: [] }, { ...BASE_VARS, mdNumMissing: 1 }))
+    const partial = { ...BASE_ARRAY, parities: [] };
+    const vars = { ...BASE_VARS, mdNumDisabled: 0 };
+    expect(await readMembers(partial, vars)).toMatchObject({ diskErrors: null, memberHealth: "unknown" });
+    expect(await readMembers(partial, { ...vars, mdNumMissing: 1 }))
       .toMatchObject({ diskErrors: null, memberHealth: "attention" });
-    expect(await readMembers({ ...BASE_ARRAY, parities: [] }))
+    expect(await readMembers(partial, { ...vars, mdNumDisabled: 1 }))
       .toMatchObject({ diskErrors: null, memberHealth: "attention" });
   });
 

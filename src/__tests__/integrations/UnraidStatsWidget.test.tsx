@@ -55,7 +55,9 @@ describe("UnraidStatsWidget", () => {
     }
   });
 
-  it.each([["STARTED", "positive"], ["STOPPED", "neutral"], ["STOPPED_INVALID", "alert"], ["UNKNOWN_STATE", "neutral"]])(
+  it.each([["STARTED", "positive"], ["STOPPED", "neutral"], ["STOPPED_INVALID", "alert"], ["UNKNOWN_STATE", "neutral"],
+    ["RECON_DISK", "alert"], ["DISABLE_DISK", "alert"], ["SWAP_DSBL", "alert"], ["TOO_MANY_MISSING_DISKS", "alert"],
+    ["PARITY_NOT_BIGGEST", "alert"], ["NEW_DISK_TOO_SMALL", "alert"], ["NO_DATA_DISKS", "alert"], ["DEGRADED", "alert"]])(
     "maps array state %s without inventing health meanings", (arrayState, tone) => {
       const { container } = render(<UnraidStatsWidget data={{ ...SAMPLE_STATS, arrayState }} loading={false} error={null} refresh={noop} />);
       expect(container.querySelector('[data-field="array"]')).toHaveClass(`widget-stat--tone-${tone}`);

@@ -36,6 +36,11 @@ function formatParityStatus(status: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+const attentionStates = new Set([
+  "DEGRADED", "RECON_DISK", "DISABLE_DISK", "SWAP_DSBL", "TOO_MANY_MISSING_DISKS",
+  "PARITY_NOT_BIGGEST", "NEW_DISK_TOO_SMALL", "NO_DATA_DISKS",
+]);
+
 export function UnraidStatsWidget({
   data,
   loading,
@@ -62,10 +67,11 @@ export function UnraidStatsWidget({
   const detailed = footprintName === "3x4" || footprintName === "6x4";
   const parityErrors = data.parityErrors;
   const parity = data.parityStatus?.toUpperCase();
-  const degraded = data.memberHealth === "attention" || /INVALID|DEGRADED|RECON_DISK|DISABLE_DISK|SWAP_DSBL|TOO_MANY_MISSING_DISKS|PARITY_NOT_BIGGEST|NEW_DISK_TOO_SMALL|NO_DATA_DISKS/.test(data.arrayState.toUpperCase());
+  const state = data.arrayState.toUpperCase();
+  const degraded = data.memberHealth === "attention" || state.includes("INVALID") || attentionStates.has(state);
   const needsAttention = degraded || (data.diskErrors ?? 0) > 0 || (parityErrors ?? 0) > 0 || parity === "FAILED";
   const arrayTone: WidgetStatTone = (!detailed && needsAttention) || degraded
-    ? "alert" : data.arrayState.toUpperCase() === "STARTED" && data.memberHealth === "ok" ? "positive" : "neutral";
+    ? "alert" : state === "STARTED" && data.memberHealth === "ok" ? "positive" : "neutral";
   let parityTone: WidgetStatTone = "neutral";
   if (parity === "FAILED" || (parityErrors ?? 0) > 0) parityTone = "alert";
   else if (parity === "RUNNING" || parity === "PAUSED" || parity === "STARTED") parityTone = "warning";
