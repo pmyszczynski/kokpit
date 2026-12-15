@@ -61,7 +61,7 @@ describe("Kopia local catalogue coverage", () => {
     for (const sources of ["", "docs,,images", "docs,docs", ".*", 'x"} or up', Array(34).fill("x").join(",")]) {
       expect(KopiaConfigSchema.safeParse({ ...config, sources }).success).toBe(false);
     }
-    for (const url of ["ftp://host", "https://user@host", "https://host?x", "https://host/#x"]) {
+    for (const url of ["ftp://host", "https://user@host", "https://host?x", "https://host/#x", "https://host/#"]) {
       expect(KopiaConfigSchema.safeParse({ ...config, url }).success).toBe(false);
     }
   });
@@ -73,7 +73,8 @@ describe("Kopia local catalogue coverage", () => {
     expect(url).toBe("https://monitor.test/tenant/api/v1/query");
     expect(init).toMatchObject({ method: "POST", redirect: "manual", headers: { Authorization: "Bearer fixture-read-token" } });
     expect([...init.body.keys()]).toEqual(["query"]);
-    expect(init.body.get("query")).toContain('source=~' + JSON.stringify("docs\\.1|images"));
+    expect(init.body.get("query")).toBe('{__name__=~"kopia_collection_timestamp_seconds|kopia_collection_success"} or ' +
+      '{__name__=~"kopia_source_present|kopia_last_snapshot_timestamp_seconds|kopia_last_snapshot_success|kopia_last_success_timestamp_seconds",source=~' + JSON.stringify("docs\\.1|images") + "}");
     expect(init.body.get("query")).not.toContain(config.api_token);
   });
   it("blocks plaintext tokens and never replays a redirected query", async () => {
@@ -83,6 +84,18 @@ describe("Kopia local catalogue coverage", () => {
     expect(fetch).not.toHaveBeenCalled();
     await expect(querySnapshots(config)).rejects.toMatchObject({ code: "widget_upstream_redirect_blocked" });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("preserves Unix epoch timestamps for old snapshots and stale collections", () => {
+    expect(snapshotCoverage(vector([...collection(), ...snapshot("docs", 0, 0)]), ["docs"], now).sources[0])
+      .toMatchObject({ lastSuccess: 0, state: "critical" });
+    expect(snapshotCoverage(vector(collection(now)), ["docs"], now)).toMatchObject({ collection: "stale", collectedAt: 0 });
+  });
+  it("marks rate limits and interrupted streams as retryable", async () => {
+    const broken = new ReadableStream({ start(controller) { controller.error(new Error("synthetic reset")); } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(null, { status: 429 })).mockResolvedValueOnce(new Response(broken)));
+    for (const code of ["widget_upstream_error", "widget_upstream_unreachable"]) {
+      await expect(querySnapshots(config)).rejects.toMatchObject({ code, diagnostic: { retryable: true } });
+    }
   });
   it("rejects oversized bodies, auth errors and unreachable monitoring", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response("z".repeat(512 * 1024 + 1)))

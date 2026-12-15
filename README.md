@@ -850,6 +850,30 @@ Choose **Kopia Snapshots** and enter the private Prometheus-compatible base URL
 An optional HTTPS bearer token needs monitoring read access only. Keep repository
 passwords out of the widget. The server issues a fixed instant query to `/api/v1/query`.
 
+| Connection field | Value |
+| --- | --- |
+| `url` | Monitoring base URL, including any tenant prefix |
+| `sources` | Comma-separated list of 1–32 unique expected labels |
+| `api_token` | Optional monitoring read token for HTTPS. Enter it privately in the editor when required. |
+
+Example entries for a schema-v2 settings file:
+
+```yaml
+services:
+  - id: 10000000-0000-4000-8000-000000000001
+    name: Local snapshots
+    integration:
+      type: kopia
+      config:
+        url: http://monitoring:8428
+        sources: "documents, projects"
+service_tiles:
+  - id: 20000000-0000-4000-8000-000000000001
+    service_id: 10000000-0000-4000-8000-000000000001
+    widget:
+      type: kopia-snapshots
+```
+
 The collector must publish `kopia_collection_success` (0 or 1) and
 `kopia_collection_timestamp_seconds` (Unix seconds). For each expected `source`
 it publishes `kopia_source_present` (0 or 1). A catalogued snapshot also has

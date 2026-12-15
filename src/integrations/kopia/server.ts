@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { credentialFetch } from "@/integrations/shared/credentialFetch";
-import { readBoundedBody } from "@/lib/requestBody";
+import { readBoundedBody, RequestBodyError } from "@/lib/requestBody";
 import { WidgetFetchError } from "@/widgets/publicFetchError";
 import { KopiaConfigSchema, sourceNames, type KopiaConfig, type KopiaData } from "./api";
 
@@ -44,21 +44,21 @@ export function snapshotCoverage(payload: unknown, names: string[], now: number)
   }
 
   const at = collector.get(COLLECTED);
-  const collectedAt = at && at <= now ? at : null;
+  const collectedAt = at !== undefined && at <= now ? at : null;
   const ok = collector.get(OK);
-  const collection = !collectedAt || ok === undefined ? "missing"
+  const collection = collectedAt === null || ok === undefined ? "missing"
     : now - collectedAt > 1200 ? "stale" : ok === 0 ? "failed" : "fresh";
   return { collection, collectedAt, sources: names.map(name => {
     const row = sources.get(name)!;
     const empty = { name, lastSuccess: null, latestIncomplete: false };
-    if (collection !== "fresh" || !collectedAt) return { ...empty, state: "unknown" };
+    if (collection !== "fresh" || collectedAt === null) return { ...empty, state: "unknown" };
     if (row.get(PRESENT) === 0) return { ...empty, state: "missing" };
     const last = row.get(LAST);
     const complete = row.get(COMPLETE);
-    if (row.get(PRESENT) !== 1 || !last || last > collectedAt || complete === undefined) return { ...empty, state: "unknown" };
+    if (row.get(PRESENT) !== 1 || last === undefined || last > collectedAt || complete === undefined) return { ...empty, state: "unknown" };
     const success = row.get(SUCCESS);
     if (success === undefined && complete === 0) return { ...empty, state: "no-success", latestIncomplete: true };
-    if (!success || success > last || (complete === 1 && success !== last)) return { ...empty, state: "unknown" };
+    if (success === undefined || success > last || (complete === 1 && success !== last)) return { ...empty, state: "unknown" };
     const age = now - success;
     return { name, lastSuccess: success, latestIncomplete: complete === 0,
       state: age > 48 * 3600 ? "critical" : age > 30 * 3600 ? "overdue" : "recent" };
@@ -91,15 +91,18 @@ export async function querySnapshots(config: KopiaConfig, signal?: AbortSignal):
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     throw new WidgetFetchError([401, 403].includes(response.status) ? "widget_upstream_auth_failed" : "widget_upstream_error",
-      { integration: "kopia", stage: "query", upstreamStatus: response.status, retryable: response.status >= 500 });
+      { integration: "kopia", stage: "query", upstreamStatus: response.status, retryable: response.status === 429 || response.status >= 500 });
   }
   let payload: unknown;
   try {
     const bytes = await readBoundedBody({ headers: response.headers, body: response.body,
       signal: signal ?? new AbortController().signal }, 512 * 1024);
     payload = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted();
+    if (error instanceof RequestBodyError && error.status === 400) {
+      throw new WidgetFetchError("widget_upstream_unreachable", { integration: "kopia", stage: "read", retryable: true });
+    }
     throw invalid();
   }
   return snapshotCoverage(payload, names, Math.floor(Date.now() / 1000));

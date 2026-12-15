@@ -18,9 +18,9 @@ export function KopiaWidget({ data, loading, error }: WidgetProps<KopiaData>) {
     <WidgetList label="Configured snapshot sources" summary={{ primary: collectorText[data.collection],
       secondary: current ? recent + "/" + data.sources.length + " recent" : "Coverage unknown" }}>
       {current ? data.sources.map(source => <WidgetListItem key={source.name} title={source.name} wrapSecondary
-        secondary={[snapshotText[source.state], source.lastSuccess && "Last success: " + utc(source.lastSuccess),
+        secondary={[snapshotText[source.state], source.lastSuccess !== null && "Last success: " + utc(source.lastSuccess),
           source.latestIncomplete && "Latest saved snapshot incomplete or has errors"].filter(Boolean).join(" · ")} />)
-        : <WidgetListItem title={data.collectedAt ? "Last collection: " + utc(data.collectedAt) : "Collection time unavailable"}
+        : <WidgetListItem title={data.collectedAt !== null ? "Last collection: " + utc(data.collectedAt) : "Collection time unavailable"}
           secondary="A current, successful collection is required to assess snapshot coverage." wrapSecondary />}
     </WidgetList>
   </WidgetBody>;
