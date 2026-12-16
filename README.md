@@ -843,6 +843,53 @@ service_tiles:
 
 Refreshes every five minutes, with a fifteen-second fetch deadline for slow or paginated providers. A valid empty calendar shows “No upcoming events”; refresh errors retain the last event list and scroll position with the shared warning. Each response is bounded to 2 MiB of UTF-8 data; CalDAV XML rejects DTDs and excessive nesting. Synchronous iCalendar parsing/expansion runs in a worker with a two-second budget, a memory cap, a 5,000-instance cap, and at most four active parsers. Unreadable or excessive responses show an error instead of a misleading partial agenda. Calendar text is rendered as text, and only HTTP(S) event links are clickable.
 
+### Kopia local snapshots
+
+Choose **Kopia Snapshots** and enter the private Prometheus-compatible base URL
+(including any tenant prefix) and the expected source labels, e.g. `documents, projects`.
+An optional HTTPS bearer token needs monitoring read access only. Keep repository
+passwords out of the widget. The server issues a fixed instant query to `/api/v1/query`.
+
+| Connection field | Value |
+| --- | --- |
+| `url` | Monitoring base URL, including any tenant prefix |
+| `sources` | Comma-separated list of 1–32 unique expected labels |
+| `api_token` | Optional monitoring read token for HTTPS. Enter it privately in the editor when required. |
+
+Example entries for a schema-v2 settings file:
+
+```yaml
+services:
+  - id: 10000000-0000-4000-8000-000000000001
+    name: Local snapshots
+    integration:
+      type: kopia
+      config:
+        url: http://monitoring:8428
+        sources: "documents, projects"
+service_tiles:
+  - id: 20000000-0000-4000-8000-000000000001
+    service_id: 10000000-0000-4000-8000-000000000001
+    widget:
+      type: kopia-snapshots
+```
+
+The collector must publish `kopia_collection_success` (0 or 1) and
+`kopia_collection_timestamp_seconds` (Unix seconds). For each expected `source`
+it publishes `kopia_source_present` (0 or 1). A catalogued snapshot also has
+`kopia_last_snapshot_success` (0 or 1) and `kopia_last_snapshot_timestamp_seconds`.
+`kopia_last_success_timestamp_seconds` is present when a successful local snapshot
+was recorded in the collector's catalogue window. Use a monitoring view of one
+collector with consistent target labels across all six gauges.
+
+A collection older than 20 minutes, a failed collection or missing collector
+data makes current coverage unknown. Each expected source gets its own row
+after a fresh collection. Times are UTC. A recorded success older than 30 hours
+is overdue; after 48 hours the tile shows the longer delay. The latest saved
+snapshot can be incomplete even when a previous success is recent. A backup
+attempt can fail before writing a snapshot. Job outcomes, off-site replication
+and successful restores require separate evidence.
+
 ### Hermes AI agent
 
 Add a **Hermes Overview** tile and enter the **API server URL** (for example,
@@ -1841,9 +1888,9 @@ The [API reference](https://learn.netdata.cloud/api) and [query reference](https
 
 ### Unraid
 
-Displays array state, used/total storage, disk count, disk errors, and parity check status from an Unraid server.
+Displays array state, used/total storage, disk count, device I/O errors, and parity check status from an Unraid server. The I/O counter sums the data and parity devices. An incomplete inventory or unavailable counter displays a dash. Array and member warnings are shown independently of I/O and parity-check errors.
 
-**Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Copy the key into the editor without a `Bearer` prefix. Unraid's GraphQL API must be reachable from the Kokpit container.
+**Prerequisites:** Unraid 7.2+ includes the API; earlier versions need the Unraid Connect plugin (no Connect login is needed for local API access). In **Settings → Management Access → API Keys**, create a key named **Kokpit** with `READ_ANY` permissions for `ARRAY` and `VARS`. Enter the bare key and the final base URL reachable from Kokpit. Kokpit POSTs to `/graphql` using `x-api-key` and does not follow redirects on that request.
 
 The Add/Edit Service form includes a numbered setup guide, help under each connection field, and expandable troubleshooting. Enter the server's base URL, then use **Test connection** and save. The developer GraphQL Sandbox is optional. See the [setup guidance proposal](docs/integration-setup-guidance-proposal.md) for the pilot and per-widget rollout plan, and [Unraid's API documentation](https://docs.unraid.net/API/how-to-use-the-api/) for upstream settings.
 
@@ -1854,10 +1901,10 @@ New editor tiles start at **Compact (3×2)**. Shared cards use the same 2/3/6 pr
 | Footprint | Stats |
 | --- | --- |
 | Compact (3×2) | Array, Used / total storage |
-| Wide (6×2) | Array, Used / total storage, Errors |
-| Detailed (3×4) | Array / Used, Disks / Errors, Parity / Parity Errors |
+| Wide (6×2) | Array, Used / total storage, Disk I/O Errors |
+| Detailed (3×4) | Array / Used, Disks / Disk I/O Errors, Parity / Parity Errors |
 
-Existing large **6×4** tiles retain their saved canvas and show all six measurements. Legacy configurations without valid geometry retain 6×4. Storage stays in binary B/KiB/MiB/GiB/TiB units with its used percentage and total; parity retains its reported date. Missing parity measurements show “—”, separately from zero errors. The Array card shows the array state. Compact/Wide add a short “Needs attention” indicator for reported problems, with the disk/parity counts available on hover or keyboard focus; Detailed keeps those counts in the dedicated error cards. Active arrays are green, storage/inventory blue, positive errors red, and stopped/unknown or missing states neutral. A running parity check is amber. Successful data stays visible with a separate refresh warning; polling remains 30 seconds.
+Existing large **6×4** tiles retain their saved canvas and show all six measurements. Legacy configurations without valid geometry retain 6×4. Storage stays in binary B/KiB/MiB/GiB/TiB units with its used percentage and total; parity retains its reported date. Missing parity measurements show “—”, separately from zero errors. The Array card shows the array state. All layouts flag degraded array states and missing or disabled assigned members. Compact and Wide also flag reported I/O or parity errors on the Array card. Detailed keeps those counts in separate cards. A started array with healthy members is green. Uncertain member health is neutral. A running parity check is amber. Successful data stays visible with a separate refresh warning; polling remains 30 seconds.
 
 ```yaml
 services:
@@ -1891,8 +1938,8 @@ service_tiles:
 | ------ | -------------------------------------------------------------- |
 | Array  | Current array state (started, stopped, etc.)                  |
 | Used   | Used / total array storage, with percentage                   |
-| Disks  | Number of data disks in the array                              |
-| Errors | Disks reporting an error status                                |
+| Disks | Reported MD disk count, falling back to the visible data-disk count when unavailable |
+| Disk I/O Errors | Sum of device-driver I/O error counters on data and parity members. Displays “—” for incomplete inventory or missing or unsafe counters. |
 | Parity | Reported parity status and date; “—” when unavailable |
 | Parity Errors | Reported parity error count; “—” when unavailable |
 

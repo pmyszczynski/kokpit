@@ -14,7 +14,7 @@ export class RequestBodyError extends Error {
 }
 
 /** Read once, stopping at the real byte boundary even without Content-Length. */
-export async function readBoundedBody(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBoundedBody(request: Pick<Request, "body" | "headers" | "signal">, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   const declared = request.headers.get("content-length");
   if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared) > limit) {
     void request.body?.cancel().catch(() => {});

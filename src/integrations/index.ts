@@ -33,6 +33,7 @@ import "./openweathermap/widget";
 import "./rss/widget";
 import "./calendar/widget";
 import "./hermes/widget";
+import "./kopia/widget";
 import "./search/widget";
 
 export type IntegrationStatus = "ok" | "error" | "unknown";
