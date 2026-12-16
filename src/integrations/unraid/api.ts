@@ -16,11 +16,30 @@ export interface UnraidStats {
   totalBytes: number;
   usedBytes: number;
   diskCount: number;
-  diskErrors: number;
+  diskErrors: number | null;
+  memberHealth: "ok" | "attention" | "unknown";
   parityStatus: string | null;
   parityErrors: number | null;
   parityDate: string | null;
 }
+
+const count = z.number().int().nonnegative();
+// Unraid serializes its Long capacity scalars as decimal strings. Older
+// responses also use JSON numbers. Keep the resulting byte count exact.
+const kilobytes = z.union([count, z.string().regex(/^[0-9]+$/).transform(Number)])
+  .refine(value => Number.isSafeInteger(value * 1024), "Invalid kilobyte count");
+
+// GraphQL BigInt may arrive as a decimal string or JSON number. Unusable
+// counters must not suppress the independent array and member status.
+const ioCounter = z.union([count, z.string().regex(/^[0-9]+$/).transform(Number)])
+  .refine(Number.isSafeInteger).nullable().catch(null);
+
+const member = z.object({
+  type: z.string(),
+  idx: count.nullish(),
+  status: z.string().nullable(),
+  numErrors: ioCounter,
+});
 
 const UnraidResponseSchema = z.object({
   data: z.object({
@@ -28,53 +47,59 @@ const UnraidResponseSchema = z.object({
       state: z.string(),
       capacity: z.object({
         kilobytes: z.object({
-          total: z.number(),
-          used: z.number(),
+          total: kilobytes,
+          used: kilobytes,
         }),
       }),
-      disks: z.array(
-        z.object({
-          type: z.string(),
-          status: z.string(),
-        })
-      ),
+      parityCheckStatus: z.object({
+        status: z.string().min(1),
+        errors: count.nullable(),
+        date: z.string().nullable(),
+      }).nullish(),
+      disks: z.array(member),
+      parities: z.array(member).nullish(),
     }),
     vars: z.object({
-      mdNumDisks: z.number().optional().nullable(),
-      mdNumInvalid: z.number().optional().nullable(),
-      parity1status: z.string().optional().nullable(),
-      parity1errors: z.number().optional().nullable(),
-      parity1date: z.string().optional().nullable(),
+      mdNumDisks: count.nullish(),
+      mdNumMissing: count.nullish(),
+      mdNumDisabled: count.nullish(),
     }),
   }),
 });
 
-const GRAPHQL_QUERY = `
+function statsQuery(includeParity: boolean) {
+  return `
 query KokpitStats {
   array {
     state
     capacity {
       kilobytes { total used }
     }
-    disks {
-      type
-      status
-    }
+    ${includeParity ? "parityCheckStatus { status errors date }" : ""}
+    disks { idx type status numErrors }
+    parities { idx type status numErrors }
   }
   vars {
     mdNumDisks
-    mdNumInvalid
-    parity1status
-    parity1errors
-    parity1date
+    mdNumMissing
+    mdNumDisabled
   }
 }
 `.trim();
+}
 
-export async function fetchStats(
+const missingParityField = z.object({
+  errors: z.array(z.object({
+    message: z.string().regex(/^Cannot query field "parityCheckStatus" on type "(?:Array|UnraidArray)"\./),
+    extensions: z.object({ code: z.literal("GRAPHQL_VALIDATION_FAILED") }),
+  })).length(1),
+});
+
+async function requestStats(
   config: UnraidConfig,
+  includeParity: boolean,
   signal?: AbortSignal
-): Promise<UnraidStats> {
+) {
   const base = config.url.endsWith("/") ? config.url : `${config.url}/`;
   const url = new URL("graphql", base).toString();
 
@@ -82,13 +107,13 @@ export async function fetchStats(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${config.api_key}`,
+      "x-api-key": config.api_key,
     },
-    body: JSON.stringify({ query: GRAPHQL_QUERY }),
+    body: JSON.stringify({ query: statsQuery(includeParity) }),
     signal,
   });
 
-  if (!response.ok) {
+  if (!response.ok && response.status !== 400) {
     throw new Error(`Unraid responded with ${response.status}`);
   }
 
@@ -96,8 +121,21 @@ export async function fetchStats(
   try {
     raw = await response.json();
   } catch {
+    if (!response.ok) throw new Error(`Unraid responded with ${response.status}`);
     throw new Error("Unraid returned invalid JSON from the GraphQL endpoint.");
   }
+
+  return { raw, response };
+}
+
+export async function fetchStats(config: UnraidConfig, signal?: AbortSignal): Promise<UnraidStats> {
+  let { raw, response } = await requestStats(config, true, signal);
+  // Older schemas can still supply storage statistics. Retry only when
+  // validation rejected that one optional selection before execution.
+  if (missingParityField.safeParse(raw).success) {
+    ({ raw, response } = await requestStats(config, false, signal));
+  }
+  if (!response.ok) throw new Error(`Unraid responded with ${response.status}`);
 
   if (
     raw !== null &&
@@ -115,19 +153,44 @@ export async function fetchStats(
   const parsed = UnraidResponseSchema.parse(raw);
   const { array, vars } = parsed.data;
 
-  const dataDisks = array.disks.filter((d) => d.type === "Data");
-  const diskErrors = dataDisks.filter(
-    (d) => d.status !== "DISK_OK" && d.status !== "DISK_NP"
-  ).length;
+  const dataDisks = array.disks.filter(disk => disk.type.toUpperCase() === "DATA");
+  // Unraid returns device-backed DATA and PARITY in separate lists. Empty
+  // optional slots do not belong to either list; missing assigned devices
+  // can also be omitted by the resolver.
+  const parityDisks = array.parities?.filter(disk => disk.type.toUpperCase() === "PARITY") ?? [];
+  const members = [...dataDisks, ...parityDisks];
+  const missing = (vars.mdNumMissing ?? 0) > 0;
+  const incomplete = !array.parities || !members.length || missing ||
+    vars.mdNumDisks !== members.length ||
+    members.some(disk => disk.idx == null) ||
+    new Set(members.map(disk => disk.idx)).size !== members.length;
+
+  const unhealthy = members.some(({ status }) =>
+    status != null && !["DISK_OK", "DISK_OK_STANDBY", "STANDBY"].includes(status));
+  const absentDisabled = vars.mdNumDisks != null && vars.mdNumDisks > members.length &&
+    (vars.mdNumDisabled ?? 0) > 0;
+  const memberHealth = missing || absentDisabled || unhealthy ? "attention"
+    : incomplete || members.some(disk => !disk.status) ? "unknown" : "ok";
+  let diskErrors: number | null = incomplete ? null : 0;
+  for (const member of members) {
+    if (diskErrors === null || member.numErrors == null ||
+        !Number.isSafeInteger(diskErrors + member.numErrors)) {
+      diskErrors = null;
+      break;
+    }
+    diskErrors += member.numErrors;
+  }
+  const parity = array.parityCheckStatus;
 
   return {
     arrayState: array.state,
     totalBytes: array.capacity.kilobytes.total * 1024,
     usedBytes: array.capacity.kilobytes.used * 1024,
     diskCount: vars.mdNumDisks ?? dataDisks.length,
-    diskErrors: vars.mdNumInvalid ?? diskErrors,
-    parityStatus: vars.parity1status ?? null,
-    parityErrors: vars.parity1errors ?? null,
-    parityDate: vars.parity1date ?? null,
+    diskErrors,
+    memberHealth,
+    parityStatus: parity?.status ?? null,
+    parityErrors: parity?.errors ?? null,
+    parityDate: parity?.date ?? null,
   };
 }

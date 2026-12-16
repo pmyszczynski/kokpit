@@ -1,6 +1,6 @@
 {
   "name": "kokpit",
-  "version": "0.35.3",
+  "version": "0.36.0",
   "private": true,
   "engines": {
     "node": ">=22.19.0"

@@ -67,6 +67,7 @@ describe("widget credential scope registry invariant", () => {
       "calendar": ["calendar"],
       "hermes-overview": ["url"],
       "immich-stats": ["url"],
+      "kopia-snapshots": ["url"],
       "netdata-cpu": ["url"],
       "netdata-disk-io": ["url"],
       "netdata-disk-space": ["url"],

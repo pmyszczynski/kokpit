@@ -301,3 +301,6 @@ are reassessed separately and are not part of this work.
 - [ ] End-to-end encrypted cloud config sync (optional, self-hostable sync server)
 - [ ] Localization / i18n support
 - [ ] Android/iOS companion app (read-only dashboard view)
+- [ ] Evaluate a Bazarr widget for missing subtitles and the subtitle queue backlog.
+- [ ] Evaluate a UniFi widget for WAN status and connectivity outages.
+- [ ] Evaluate a Synology DSM widget for storage pool health and capacity.
