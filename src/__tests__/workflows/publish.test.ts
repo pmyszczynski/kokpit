@@ -79,8 +79,11 @@ describe("Docker publish workflow", () => {
     expect(checkoutStep.with?.ref).toBe(releaseTag);
     const tagCheck = findStep(steps, "Check expected image tags");
     const build = findStep(steps, "Build release image by digest");
+    const releaseInfo = findStep(steps, "Resolve release info");
     const checkoutProbe = findStep(steps, "Check out the readiness test");
-    expect(findStep(steps, "Resolve release info").env?.DEFAULT_BRANCH).toBe("${{ github.event.repository.default_branch }}");
+    expect(releaseInfo.id).toBe("release_info");
+    expect(steps.indexOf(releaseInfo)).toBeLessThan(steps.indexOf(checkoutProbe));
+    expect(releaseInfo.env?.DEFAULT_BRANCH).toBe("${{ github.event.repository.default_branch }}");
     expect(checkoutProbe.with).toMatchObject({
       ref: "${{ steps.release_info.outputs.probe_ref }}",
       path: ".github/publish-tools",
