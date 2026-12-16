@@ -72,7 +72,7 @@ export function widgetIntegrationRequirement(type: string): string | null {
     "sonarr-calendar": "sonarr", "sonarr-queue": "sonarr",
     "tautulli-activity": "tautulli", "tdarr-stats": "tdarr",
     "unraid-stats": "unraid", "calendar": "calendar",
-    "hermes-overview": "hermes", "openweathermap": "openweathermap",
+    "kopia-snapshots": "kopia", "hermes-overview": "hermes", "openweathermap": "openweathermap",
   };
   return known[type] ?? null;
 }

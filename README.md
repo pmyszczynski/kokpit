@@ -843,6 +843,53 @@ service_tiles:
 
 Refreshes every five minutes, with a fifteen-second fetch deadline for slow or paginated providers. A valid empty calendar shows “No upcoming events”; refresh errors retain the last event list and scroll position with the shared warning. Each response is bounded to 2 MiB of UTF-8 data; CalDAV XML rejects DTDs and excessive nesting. Synchronous iCalendar parsing/expansion runs in a worker with a two-second budget, a memory cap, a 5,000-instance cap, and at most four active parsers. Unreadable or excessive responses show an error instead of a misleading partial agenda. Calendar text is rendered as text, and only HTTP(S) event links are clickable.
 
+### Kopia local snapshots
+
+Choose **Kopia Snapshots** and enter the private Prometheus-compatible base URL
+(including any tenant prefix) and the expected source labels, e.g. `documents, projects`.
+An optional HTTPS bearer token needs monitoring read access only. Keep repository
+passwords out of the widget. The server issues a fixed instant query to `/api/v1/query`.
+
+| Connection field | Value |
+| --- | --- |
+| `url` | Monitoring base URL, including any tenant prefix |
+| `sources` | Comma-separated list of 1–32 unique expected labels |
+| `api_token` | Optional monitoring read token for HTTPS. Enter it privately in the editor when required. |
+
+Example entries for a schema-v2 settings file:
+
+```yaml
+services:
+  - id: 10000000-0000-4000-8000-000000000001
+    name: Local snapshots
+    integration:
+      type: kopia
+      config:
+        url: http://monitoring:8428
+        sources: "documents, projects"
+service_tiles:
+  - id: 20000000-0000-4000-8000-000000000001
+    service_id: 10000000-0000-4000-8000-000000000001
+    widget:
+      type: kopia-snapshots
+```
+
+The collector must publish `kopia_collection_success` (0 or 1) and
+`kopia_collection_timestamp_seconds` (Unix seconds). For each expected `source`
+it publishes `kopia_source_present` (0 or 1). A catalogued snapshot also has
+`kopia_last_snapshot_success` (0 or 1) and `kopia_last_snapshot_timestamp_seconds`.
+`kopia_last_success_timestamp_seconds` is present when a successful local snapshot
+was recorded in the collector's catalogue window. Use a monitoring view of one
+collector with consistent target labels across all six gauges.
+
+A collection older than 20 minutes, a failed collection or missing collector
+data makes current coverage unknown. Each expected source gets its own row
+after a fresh collection. Times are UTC. A recorded success older than 30 hours
+is overdue; after 48 hours the tile shows the longer delay. The latest saved
+snapshot can be incomplete even when a previous success is recent. A backup
+attempt can fail before writing a snapshot. Job outcomes, off-site replication
+and successful restores require separate evidence.
+
 ### Hermes AI agent
 
 Add a **Hermes Overview** tile and enter the **API server URL** (for example,
