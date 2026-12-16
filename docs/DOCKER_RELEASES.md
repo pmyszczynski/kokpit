@@ -25,7 +25,7 @@ The normal release process starts with a Create Release dispatch on `main`. GitH
    - Creates metadata labels (version, source, docs)
    - Compares each intended tag’s top-level manifest digest with the digest returned by the build
 
-Releases created by `release.yml` are authored by `GITHUB_TOKEN`, and GitHub suppresses the `release: published` event for token-authored releases (loop prevention). Instead of dispatching a detached run, `release.yml` calls `publish.yml` as a reusable workflow and waits for it. A release published through the GitHub UI triggers the workflow revision on the release tag. Tags containing this workflow revision receive readiness and digest verification.
+Releases created by `release.yml` are authored by `GITHUB_TOKEN`, and GitHub suppresses the `release: published` event for token-authored releases (loop prevention). Instead of dispatching a detached run, `release.yml` calls `publish.yml` as a reusable workflow and waits for it. A release published through the GitHub UI triggers the workflow revision on the release tag. When that revision includes the readiness gate, it builds the image from the release tag and checks out the probe separately from the repository’s default branch. A manual dispatch uses the probe from its dispatch commit. Tags with older workflows retain their original behavior.
 
 PR/main CI and release validation both use the complete `npm run type-check`
 script, including `tsconfig.test.json`. Direct UI-release and manual recovery

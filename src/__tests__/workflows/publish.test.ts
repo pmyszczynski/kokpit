@@ -79,7 +79,17 @@ describe("Docker publish workflow", () => {
     expect(checkoutStep.with?.ref).toBe(releaseTag);
     const tagCheck = findStep(steps, "Check expected image tags");
     const build = findStep(steps, "Build release image by digest");
+    const checkoutProbe = findStep(steps, "Check out the readiness test");
+    expect(findStep(steps, "Resolve release info").env?.DEFAULT_BRANCH).toBe("${{ github.event.repository.default_branch }}");
+    expect(checkoutProbe.with).toMatchObject({
+      ref: "${{ steps.release_info.outputs.probe_ref }}",
+      path: ".github/publish-tools",
+      "sparse-checkout": ".github/scripts",
+      "persist-credentials": false,
+    });
     const probe = findStep(steps, "Test release image readiness");
+    expect(steps.indexOf(checkoutProbe)).toBeLessThan(steps.indexOf(probe));
+    expect(probe.run).toContain(".github/publish-tools/.github/scripts/check-image-readiness.sh");
     const publish = findStep(steps, "Publish tags for the tested digest");
     expect(build.with?.outputs).toContain("push-by-digest=true");
     expect(build.with?.tags).toBeUndefined();
@@ -146,11 +156,15 @@ describe("offline publication fixtures", () => {
     const result = spawnSync("bash", ["-ec", runPolicy], {
       encoding: "utf8", env: {
         NODE_ENV: "test", TAG: tag, PRERELEASE: String(prerelease), GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: event,
+        DEFAULT_BRANCH: "trunk", GITHUB_SHA: "a".repeat(40),
         GITHUB_RUN_ATTEMPT: attempt, GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/${workflow}.yml@refs/heads/${branch}`,
       },
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe(`promote=${promote}`);
+    expect(result.stdout.trim().split("\n")).toEqual([
+      `promote=${promote}`,
+      `probe_ref=${event === "release" ? "refs/heads/trunk" : "a".repeat(40)}`,
+    ]);
   });
 
   it.each(["latest", "0.35", "v0.35"])("rejects a floating name as the release tag: %s", tag => {
