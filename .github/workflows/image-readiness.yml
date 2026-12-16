@@ -1,0 +1,22 @@
+name: Release image readiness
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    name: Test local release image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and test the runner without publishing
+        run: |
+          docker build --target runner --iidfile "$RUNNER_TEMP/image.id" .
+          .github/scripts/check-image-readiness.sh "$(cat "$RUNNER_TEMP/image.id")" "$(node -p "require('./package.json').version")"
