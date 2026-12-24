@@ -76,7 +76,7 @@ sanitize SVGs.
 ### Configuration transfers and local rotation
 
 `POST /api/settings/backup` is the only browser route returning raw YAML.
-Keep it separate from the redacted settings projection. All operations require
+Keep it separate from the redacted settings projection. All POST actions require
 enabled authentication, the trusted mutation header, a session, the current
 password and `If-Match` from `X-Config-Revision`. Read bounded JSON after the
 initial authorization. Revalidate the session across bcrypt and compare the
@@ -88,6 +88,26 @@ Do not log request bodies, raw parser exceptions, backup contents or passwords.
 | `export` | `password` | Exact YAML attachment |
 | `manual` | `password` | Local filename |
 | `import` | `password`, `source`, `confirm: true` | Rollback filename |
+| `schedule` | `password`, complete `schedule` object | Saved schedule and `X-Config-Revision` |
+
+Require all four schedule keys (`enabled`, `directory`, `interval_hours`, `keep`)
+and reject extra keys. Reuse the YAML limits. Pass only `backups` to
+`writeConfigSnapshot` with the authorized bytes and revision. Check the
+scheduler after publication, so a failed copy cannot roll back a successful
+policy update. The client acknowledges the revision before refreshing the
+server snapshot. Keep unsaved policy fields in memory and exclude the password
+from draft storage.
+
+`GET /api/settings/backup` reads status without creating directories or writing
+a file. Require enabled authentication, an active session, `X-Kokpit-Request: 1`
+and an exact `If-Match`. This read does not require the password. Return only
+`last` and `next` (epoch milliseconds or null), `due` and a nullable, sanitized
+`error` with private no-store headers. Both scheduler and reader inspect the
+same private directory and regular scheduled filenames. Compute deadlines
+from the latest timestamp and interval. A due schedule without a prior file
+has no absolute deadline. Disk history survives restarts. The latest failed
+write is process-local, scoped to the storage and policy, and cleared by a
+successful check. Never expose raw filesystem errors or host paths.
 
 Import rejects unsupported documents and migrations, replaces the uploaded
 auth and backup sections with local policy, then validates the serialized

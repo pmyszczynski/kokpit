@@ -461,7 +461,35 @@ restores the file's authentication policy and schedule. Review both first.
 
 ### Automatic local copies
 
-Add this top-level section to `settings.yaml` to enable daily snapshots.
+In **Settings → Backups → Automatic backups**, switch the schedule on or off.
+Set **Interval (hours)**, **Copies per type** and **Subfolder**, enter your
+current password above the panel and select **Save schedule**. Use **Discard
+changes** to return to the saved policy. Editing the schedule pauses the other
+buttons in this panel. The server continues following the saved schedule until
+you save your changes.
+
+The status area shows the **saved** schedule. It displays the latest automatic
+copy in the selected folder and the next due time in your browser's local time.
+Manual and pre-import copies do not reset this clock. When a copy is due, saving
+checks the schedule immediately. Switching off leaves existing copies intact.
+Re-enabling with the same folder and interval before the next deadline does
+not create another copy. Choosing a new folder starts a separate history.
+An empty folder is due immediately. Shortening the interval can also make a
+copy due now.
+
+- **Active** means the next deadline is in the future. **Due** means the
+  scheduler will check again within a minute while the server is running.
+- **Off** has no next deadline. Without a previous automatic copy the panel
+  shows **No copies yet**.
+- **Needs attention** gives storage or connection guidance. A saved schedule
+  can still fail to write a copy. Check permissions, available space and the
+  mounted volume. Correct the folder in Settings or repair storage on the host.
+  Use **Refresh status** to read the latest result. It also refreshes every
+  30 seconds while this tab is open. Refreshing does not trigger a backup.
+
+The panel writes the same top-level `backups` section in `settings.yaml` that
+operators can edit directly. The root stays under host control. With login
+disabled, use YAML. This example enables daily snapshots.
 
 ```yaml
 backups:
@@ -483,8 +511,8 @@ absent and refuses shared permissions or symlinks on either directory.
 The YAML directory is a single subfolder name (1–64 letters,
 digits, underscores or hyphens, beginning with a letter or digit).
 
-Scheduling defaults to off. The first due copy runs at startup or within a
-minute of enabling the schedule. The server checks every minute while running
+Scheduling defaults to off. The first due copy runs at startup, on saving
+the schedule in Settings, or within a minute of enabling it in YAML. The server checks every minute while running
 and resumes based on the latest scheduled file after restart. Set the interval
 from 1 to 8760 hours. Keep 1–365 files **per kind** (scheduled, manual and
 before-import), default 14. Rotation applies in the selected directory after a

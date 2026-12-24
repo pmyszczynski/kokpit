@@ -1351,3 +1351,113 @@ describe("SettingsPanel - configuration restore", () => {
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 });
+
+describe("SettingsPanel - automatic backups", () => {
+  const schedule = { enabled: true, interval_hours: 12, keep: 7, directory: "hourly" };
+  const last = Date.UTC(2026, 8, 24, 2, 45);
+
+  it("hydrates YAML controls, validates drafts and displays the saved schedule until commit", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ last, next: last + 43200000, due: false, error: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="original" />);
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    expect(await screen.findByText("Active")).toBeVisible();
+    expect(document.querySelector("time")).toHaveAttribute("datetime", new Date(last).toISOString());
+    const toggle = screen.getByRole("switch", { name: "Enable automatic backups" });
+    expect(toggle).toBeChecked();
+    const hours = screen.getByLabelText("Interval (hours)");
+    expect(hours).toHaveValue(12);
+    const save = screen.getByRole("button", { name: "Save schedule" });
+    fireEvent.change(hours, { target: { value: "1.5" } });
+    fireEvent.change(screen.getByLabelText("Copies per type"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Subfolder"), { target: { value: "../data" } });
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "example" } });
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(3);
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export settings.yaml" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(hours).toHaveValue(12);
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
+    fireEvent.click(toggle);
+    expect(save).toBeDisabled();
+    expect(screen.getByText("Active")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "example" } });
+    const updated = { ...schedule, enabled: false };
+    fetchMock.mockResolvedValueOnce(Response.json({ schedule: updated }, { headers: { "X-Config-Revision": "new" } }));
+    fireEvent.click(save);
+    expect(await screen.findByText("Schedule saved to settings.yaml.")).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/settings/backup", expect.objectContaining({
+      method: "POST", headers: expect.objectContaining({ "If-Match": "original" }),
+      body: JSON.stringify({ action: "schedule", password: "example", schedule: updated }),
+    }));
+    expect(await screen.findByText("Not scheduled")).toBeVisible();
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/settings/backup", expect.objectContaining({
+      method: "GET", headers: expect.objectContaining({ "If-Match": "new" }),
+    }));
+    expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it("keeps the saved schedule across another write until server props catch up", async () => {
+    const updated = { ...schedule, keep: 17 };
+    const fetchMock = vi.fn().mockImplementation((_url, init) => {
+      if (init?.method === "PATCH") return Promise.resolve(Response.json({}, { headers: { "X-Config-Revision": "third" } }));
+      if (init?.method === "POST") return Promise.resolve(Response.json({ schedule: updated }, {
+        headers: { "X-Config-Revision": "second" },
+      }));
+      return Promise.resolve(jsonResponse({ last, next: last + 43200000, due: false, error: null }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="first" />);
+    const tab = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    tab("Backups");
+    fireEvent.change(screen.getByLabelText("Copies per type"), { target: { value: "17" } });
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "example" } });
+    tab("Save schedule");
+    expect(await screen.findByText("Schedule saved to settings.yaml.")).toBeVisible();
+    tab("Appearance");
+    tab("light");
+    tab("Save");
+    expect(await screen.findByText("Saved ✓")).toBeVisible();
+    tab("Backups");
+    expect(screen.getByLabelText("Copies per type")).toHaveValue(17);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/settings/backup", expect.objectContaining({
+      headers: expect.objectContaining({ "If-Match": "third" }),
+    }));
+    rerender(<SettingsPanel config={makeConfig()} backupSchedule={{ ...schedule, keep: 20 }} initialRevision="external" />);
+    await waitFor(() => expect(screen.getByLabelText("Copies per type")).toHaveValue(20));
+  });
+
+  it("keeps status refresh available when an appearance draft blocks writes", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ last, next: last + 43200000, due: false, error: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="original" />);
+    fireEvent.click(screen.getByRole("button", { name: "light" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    expect(await screen.findByText("Active")).toBeVisible();
+    expect(screen.getByRole("switch")).toBeDisabled();
+    expect(screen.getByLabelText("Current password")).toBeDisabled();
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/settings/backup", expect.objectContaining({ method: "GET" })));
+  });
+
+  it("recovers from a status read failure and keeps the draft after rejected credentials", async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new Error("sensitive path"))
+      .mockResolvedValueOnce(jsonResponse({ last: null, next: null, due: true, error: null }))
+      .mockResolvedValueOnce(jsonResponse({ error: "Invalid password" }, false));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="original" />);
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    expect(await screen.findByText(/Could not read the schedule/)).toBeVisible();
+    expect(screen.queryByText(/sensitive path/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    expect(await screen.findByText("Next scheduler check")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Subfolder"), { target: { value: "new-folder" } });
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    expect(await screen.findByText("Invalid password")).toBeVisible();
+    expect(screen.getByLabelText("Subfolder")).toHaveValue("new-folder");
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
+  });
+});

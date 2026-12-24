@@ -98,6 +98,9 @@ export default function SettingsPanel({
   const [, startTransition] = useTransition();
   const [selectedTab, setActiveTab] = useState<Tab | "backups">("appearance");
   const activeTab = selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
+  // Other settings writes can advance the revision before router.refresh
+  // supplies the saved policy. Keep it until the server snapshot advances.
+  const [savedSchedule, setSavedSchedule] = useState<KokpitConfig["backups"]>();
   const [backupBusy, setBackupBusy] = useState(false);
   const [rollbackFile, setRollbackFile] = useState<string>();
 
@@ -424,6 +427,7 @@ export default function SettingsPanel({
     serverRevisionRef.current = initialRevision;
     latestAuthorizedRevision.current = initialRevision;
     confirmedConfigRef.current = config;
+    setSavedSchedule(undefined);
     if (initialRevision === revisionRef.current) return;
     if (localWork || unsaved?.dirty) {
       conflictRef.current = true; setConflict(true);
@@ -1088,7 +1092,11 @@ export default function SettingsPanel({
           <button
             key={tab}
             className={`settings-tab${activeTab === tab ? " settings-tab--active" : ""}`}
-            onClick={() => setActiveTab(tab)}
+            onClick={async () => {
+              if (activeTab === "backups" && tab !== activeTab && unsaved
+                && !await unsaved.confirm({ ids: ["settings:backups"] })) return;
+              setActiveTab(tab);
+            }}
             disabled={servicesWritePending || backupBusy}
           >
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -1098,8 +1106,16 @@ export default function SettingsPanel({
 
       <div className="settings-content">
         {activeTab === "backups" && showSessionManager && (
-          <BackupPanel revision={revisionRef.current} schedule={backupSchedule}
-            blocked={draftBlocked || localWork || Boolean(unsaved?.dirty)}
+          <BackupPanel revision={revisionRef.current} schedule={savedSchedule ?? backupSchedule}
+            blocked={draftBlocked || localWork}
+            onSchedule={(schedule, next) => {
+              recovery.acknowledgeRevision(next, revisionRef.current);
+              revisionRef.current = next;
+              latestAuthorizedRevision.current = next;
+              sync?.acknowledge(next);
+              setSavedSchedule(schedule);
+              router.refresh();
+            }}
             busy={backupBusy} onBusy={setBackupBusy}
             onRestore={(file) => {
               setRollbackFile(file);

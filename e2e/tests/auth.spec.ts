@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { parse, stringify } from "yaml";
 import { generateSync } from "otplib";
 import { schemaV2Fixtures } from "../helpers/schema-v2";
@@ -285,6 +285,124 @@ test.describe.serial("authentication flow", () => {
       data: { action: "import", source: original, password: ADMIN.password, confirm: true } });
     expect(rollback.status()).toBe(200);
     expect(parse(await readFile(configPath, "utf8")).appearance.theme).toBe("dark");
+  });
+
+  test("automatic backups persist, report storage errors and recover from Settings", async ({ page }) => {
+    const file = path.resolve("e2e/.runtime/auth/settings.yaml");
+    const original = await readFile(file, "utf8");
+    const root = path.resolve("e2e/.runtime/auth-backups");
+    const directory = "daily-" + randomUUID();
+    const folder = path.join(root, directory);
+    const blocked = "blocked-" + randomUUID();
+    const open = async () => {
+      await goto(page, "/settings");
+      await page.getByRole("button", { name: "Backups" }).click();
+    };
+    const toggle = page.getByRole("switch", { name: "Enable automatic backups" });
+    const hours = page.getByLabel("Interval (hours)");
+    const keep = page.getByLabel("Copies per type");
+    const subfolder = page.getByLabel("Subfolder");
+    const password = page.getByLabel("Current password", { exact: true });
+    const save = page.getByRole("button", { name: "Save schedule" });
+    const status = page.locator(".backup-status");
+    const submit = async () => {
+      await password.fill(ADMIN.password);
+      await save.click();
+      await expect(page.getByText("Schedule saved to settings.yaml.")).toBeVisible();
+      await expect(password).toHaveValue("");
+      await expect(page.getByText(/changed on disk/)).toHaveCount(0);
+    };
+    const revision = async () => (await page.request.get("/api/settings")).headers()["x-config-revision"];
+    let originalRevision: string | undefined;
+    try {
+      await writeFile(path.join(root, blocked), "not a directory", { flag: "wx" });
+      await goto(page, "/login");
+      await page.getByPlaceholder("Username").fill(ADMIN.username);
+      await page.getByPlaceholder("Password").fill(ADMIN.password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL("/");
+      originalRevision = await revision();
+      expect(originalRevision).toBeTruthy();
+      await open();
+      await expect(toggle).toBeChecked();
+      await expect(status).toContainText("Active");
+      await page.setViewportSize({ width: 360, height: 780 });
+      expect(await status.evaluate(node => node.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
+      await hours.fill("0");
+      await keep.fill("366");
+      await subfolder.fill("../outside");
+      await password.fill(ADMIN.password);
+      await expect(save).toBeDisabled();
+      await expect(page.locator('.backup-schedule [aria-invalid="true"]')).toHaveCount(3);
+      await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Layout" }).click();
+      await page.getByRole("button", { name: "Stay", exact: true }).click();
+      await expect(subfolder).toHaveValue("../outside");
+      await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await expect(hours).toHaveValue("24");
+      await expect(password).toHaveValue("");
+      await hours.fill("6");
+      await keep.fill("7");
+      await subfolder.fill(blocked);
+      await submit();
+      await expect(status).toContainText("Needs attention");
+      await expect(status).toContainText("0700");
+      await expect(status).not.toContainText(root);
+      await subfolder.fill(directory);
+      await submit();
+      await expect(status).toContainText("Active");
+      const stored = await readFile(file, "utf8");
+      expect(parse(stored).backups).toEqual({ enabled: true, interval_hours: 6, keep: 7, directory });
+      const copies = await readdir(folder);
+      expect(copies).toHaveLength(1);
+      expect(copies[0]).toMatch(/^kokpit-scheduled-/);
+      expect(await readFile(path.join(folder, copies[0]), "utf8")).toBe(stored);
+      const last = Number(copies[0].split("-")[2]);
+      await expect(status.locator("time").first()).toHaveAttribute("datetime", new Date(last).toISOString());
+      await expect(status.locator("time").last()).toHaveAttribute("datetime", new Date(last + 6 * 3600000).toISOString());
+      await open();
+      await expect(keep).toHaveValue("7");
+      await expect(subfolder).toHaveValue(directory);
+      await expect(hours).toHaveValue("6");
+      await toggle.uncheck();
+      await submit();
+      await expect(status).toContainText("Not scheduled");
+      expect(parse(await readFile(file, "utf8")).backups.enabled).toBe(false);
+      await toggle.check();
+      await submit();
+      await page.getByRole("button", { name: "Refresh status" }).click();
+      await expect(status).toContainText("Active");
+      expect(await readdir(folder)).toEqual(copies);
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
+      await page.getByRole("button", { name: "high-contrast", exact: true }).click();
+      await page.getByRole("button", { name: "Backups", exact: true }).click();
+      await expect(toggle).toBeDisabled();
+      await page.getByRole("button", { name: "Refresh status" }).click();
+      await expect(status).toContainText("Active");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "high-contrast");
+      const settings = page.locator(".settings-page");
+      await expect(settings).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(settings).toHaveCSS("padding-left", "12px");
+      await expect(status).toHaveCSS("background-color", "rgb(240, 240, 240)");
+      const custom = await page.addStyleTag({ content: `@layer user-custom {
+        .settings-page { background-color: rgb(235, 243, 250); padding: 5px }
+        .backup-status { background-color: rgb(255, 253, 245) }
+      }` });
+      await expect(settings).toHaveCSS("background-color", "rgb(235, 243, 250)");
+      await expect(settings).toHaveCSS("padding-left", "5px");
+      await expect(status).toHaveCSS("background-color", "rgb(255, 253, 245)");
+      await custom.evaluate(node => { node.parentNode?.removeChild(node); });
+      await expect(settings).toHaveCSS("padding-left", "12px");
+    } finally {
+      try {
+        await writeFile(file, original);
+        if (originalRevision) await expect.poll(revision).toBe(originalRevision);
+      } finally {
+        await Promise.all([
+          rm(path.join(root, blocked), { force: true }),
+          rm(folder, { recursive: true, force: true, maxRetries: 3 }),
+        ]);
+      }
+    }
   });
 
   for (const { dataErrors, parityIOErrors, total } of [

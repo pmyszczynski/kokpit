@@ -97,12 +97,12 @@
 }
 
 /* Shared widget UI opts into a layered reset so custom CSS can override it.
-   Settings fieldsets, password notices, empty states and add controls also own
+   Settings pages and fieldsets, password notices, empty states and add controls also own
    their spacing in layers; exempt them so the unlayered reset cannot erase it.
    Keep the existing reset precedence for widgets that have not migrated. */
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -1041,9 +1041,21 @@ button:not(:where(.widget-ui button)) {
 }
 
 /* === SETTINGS PAGE === */
-.settings-page {
-  max-width: 800px;
-  margin: 0 auto;
+@layer settings-ui {
+  .settings-page, .settings-page::before, .settings-page::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  .settings-page {
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  /* High-contrast text needs a light surface behind the title, tabs and controls. */
+  [data-theme="high-contrast"] .settings-page {
+    background-color: var(--color-surface);
+    padding: .75rem;
+  }
 }
 
 .settings-page__title {
@@ -2774,7 +2786,7 @@ button:not(:where(.widget-ui button)) {
   .backup-panel input { max-width: 100%; }
   .backup-panel .settings-input { display: block; max-width: 24rem; margin-top: .5rem; }
   .backup-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
-  .backup-actions > div, .backup-import, .backup-result {
+  .backup-actions > div, .backup-schedule, .backup-import, .backup-result {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -2784,9 +2796,70 @@ button:not(:where(.widget-ui button)) {
     border: 1px solid var(--color-border);
     overflow-wrap: anywhere;
   }
-  .backup-actions > div, .backup-import { background: var(--color-surface); }
+  .backup-actions > div, .backup-schedule, .backup-import { background: var(--color-surface); }
   .backup-actions button { margin-top: auto; min-height: 2.25rem; }
   .backup-actions .settings-btn { min-width: 9rem; }
   .backup-result { border-color: var(--color-success); }
   .backup-result[role="alert"] { border-color: var(--color-error); }
+}
+
+@layer settings-ui {
+  .schedule-row, .schedule-buttons, .schedule-switch {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+  .schedule-row { width: 100%; justify-content: space-between; }
+  .schedule-switch { cursor: pointer; gap: .5rem; min-width: 4.5rem; }
+  .schedule-switch input {
+    appearance: none;
+    cursor: pointer;
+    width: 2.45rem;
+    height: 1.4rem;
+    border-radius: 2rem;
+    background: var(--color-text-muted);
+    padding: .2rem;
+  }
+  .schedule-switch input:checked { background: var(--color-accent); }
+  .schedule-switch input::before {
+    content: "";
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: white;
+  }
+  .schedule-switch input:checked::before { transform: translateX(1.05rem); }
+  .schedule-fields, .backup-status dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .85rem;
+    width: 100%;
+  }
+  .backup-schedule p[role="alert"] { color: var(--color-text); border-left: 3px solid var(--color-warning); padding-left: .65rem; }
+  .backup-schedule input[aria-invalid="true"] { border-color: var(--color-error); }
+  .backup-status {
+    width: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: var(--color-bg);
+    padding: .85rem;
+    display: grid;
+    gap: .7rem;
+  }
+  [data-theme="high-contrast"] .backup-status { background-color: var(--color-surface-2); }
+  .backup-status dt, .backup-schedule small { font-size: .8rem; color: var(--color-text-muted); }
+  .backup-status dd { font-size: .88rem; font-weight: 550; margin-top: .3rem; }
+  .backup-status dd[data-state]::before {
+    content: "";
+    display: inline-block;
+    width: .55rem;
+    height: .55rem;
+    margin-right: .4rem;
+    border-radius: 50%;
+    background-color: var(--color-text-muted);
+  }
+  .backup-status dd[data-state="Active"]::before { background-color: var(--color-success); }
+  .backup-status dd[data-state="Needs attention"]::before, .backup-status dd[data-state="Due"]::before { background-color: var(--color-warning); }
 }
