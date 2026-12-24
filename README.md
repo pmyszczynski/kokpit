@@ -105,6 +105,15 @@ Without an override, an existing valid `/data/.session_secret` is reused; it is 
 
 Changing the effective key invalidates in-flight two-factor login challenges and existing widget-secret references/configuration revisions. Retry two-factor login and reload open editors before saving. Existing opaque login sessions remain valid because SQLite backs them; revoke those separately through session management when needed. A valid explicit override keeps its current precedence and exact bytes, so keep that value stable across restarts and use the same key for processes sharing one data volume.
 
+### Verify an upgrade
+
+Keep the existing data volume mounted. With the quick-start Compose file, run
+`docker compose pull kokpit` and `docker compose up -d kokpit`. To pin a release,
+replace `:latest` with its exact tag (for example `:0.36.2`) before pulling.
+Check [readiness](#liveness-and-readiness-probes) and compare the reported
+`version` with the tag you chose. Open the dashboard and check that your tiles
+are still present. The 0.36.2 dependency update requires no YAML changes.
+
 ### Local development
 
 **Prerequisites:** Node.js 22.19.0+

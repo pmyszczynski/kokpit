@@ -157,6 +157,7 @@ are reassessed separately and are not part of this work.
   - [x] Additional weather provider: OpenWeatherMap (API key), protected reusable connection and shared Weather layouts; Current Weather plus daily summaries of the 5 Day / 3 Hour Forecast
   - [x] RSS / Atom feed reader: per-tile feed URL and article limit, shared scrolling headlines/dates/links, Detailed summaries
   - [x] Calendar widget: read-only CalDAV collections and public Google Calendar via API key, shared Agenda 3×4 / Detailed 6×4, per-tile time zone and event window
+  - [x] [Kopia local snapshots](../README.md#kopia-local-snapshots) — per-source coverage, freshness and incomplete snapshots via Prometheus-compatible metrics (v0.36.0)
   - [x] Hermes AI agent: read-only health, API-run count, scheduled jobs and recent sessions; Default 3x4 / Wide 6x3
   - [x] Search widget: configurable HTTP(S) GET engine, shared native form at 6×2, query parameter and tab behavior, direct browser submission
 

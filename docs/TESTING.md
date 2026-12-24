@@ -28,6 +28,16 @@ Inspect its actual GitHub CI checks directly; do not mark the work ready or
 complete until all jobs, including E2E, are green. CI is independent
 confirmation of local results, not a replacement for running them first.
 
+## Verifying dependency releases
+
+Review the complete lockfile diff, including nested packages. For 0.36.2 the
+semver update also moves the TypeScript ESLint toolchain and its glob parser.
+Run `npm ci` from the reviewed lockfile before the gate above. Check
+`npm ls semver --all` for the installed tree (different major versions can
+coexist). The build identity tests check compiled metadata. The browser probe
+test compares both live API responses with the package and lockfile versions.
+After deployment repeat the probe against the published image.
+
 ## Unit tests
 
 `src/__tests__/**` mirrors `src/`. Conventions:
