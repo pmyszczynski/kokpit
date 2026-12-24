@@ -40,11 +40,24 @@ After deployment repeat the probe against the published image.
 
 ## Configuration backup coverage
 
-Run `npx vitest run src/__tests__/config/backups.test.ts` for policy and
-filesystem tests. The production auth suite prepares an isolated config under
+Use the following focused tests for the storage, HTTP and UI layers.
+
+```sh
+npx vitest run src/__tests__/config/backups.test.ts src/__tests__/api/backup.test.ts
+npx vitest run src/__tests__/components/SettingsPanel.test.tsx -t 'automatic backups|configuration restore'
+```
+
+Check due-time boundaries, manual and partial file exclusion, rotation,
+failed writes and recovery. Verify that status reads leave storage untouched
+and that only password-confirmed, revision-matched requests can edit the
+schedule. Test draft validation, discard and revision handoff in the panel.
+Run `CI=true npm run test:e2e:auth` for the production browser flow. The production auth suite prepares an isolated config under
 `e2e/.runtime/auth` and uses a fresh backup folder for each run. Its browser
 test checks the scheduled startup copy, rejected requests, download bytes,
-manual copy, replacement confirmation, rollback and stale revisions. Run
+manual copy, replacement confirmation, rollback and stale revisions. The
+automatic-backup scenario exercises mobile layout, invalid fields, an occupied
+folder, recovery, persisted YAML, exact copy contents, both timestamps and
+disabling and resuming without duplicate files. Run
 the full serial suite so setup creates the test account. The public suite
 checks the disabled-auth boundary. Use synthetic configs for screenshots
 and recordings. Never publish test credentials or real settings files.

@@ -13,6 +13,7 @@
 schema_version: 2
 
 # Optional private copies of settings.yaml, including credentials.
+# Also editable in Settings → Backups when signed in. Hours 1–8760, copies 1–365 per type.
 # Use a dedicated KOKPIT_BACKUP_ROOT outside web-accessible paths.
 # backups:
 #   enabled: true

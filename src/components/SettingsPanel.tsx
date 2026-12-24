@@ -98,6 +98,7 @@ export default function SettingsPanel({
   const [, startTransition] = useTransition();
   const [selectedTab, setActiveTab] = useState<Tab | "backups">("appearance");
   const activeTab = selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
+  const [savedSchedule, setSavedSchedule] = useState<{ revision: string; schedule: KokpitConfig["backups"] }>();
   const [backupBusy, setBackupBusy] = useState(false);
   const [rollbackFile, setRollbackFile] = useState<string>();
 
@@ -1088,7 +1089,11 @@ export default function SettingsPanel({
           <button
             key={tab}
             className={`settings-tab${activeTab === tab ? " settings-tab--active" : ""}`}
-            onClick={() => setActiveTab(tab)}
+            onClick={async () => {
+              if (activeTab === "backups" && tab !== activeTab && unsaved
+                && !await unsaved.confirm({ ids: ["settings:backups"] })) return;
+              setActiveTab(tab);
+            }}
             disabled={servicesWritePending || backupBusy}
           >
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -1098,8 +1103,16 @@ export default function SettingsPanel({
 
       <div className="settings-content">
         {activeTab === "backups" && showSessionManager && (
-          <BackupPanel revision={revisionRef.current} schedule={backupSchedule}
-            blocked={draftBlocked || localWork || Boolean(unsaved?.dirty)}
+          <BackupPanel revision={revisionRef.current} schedule={savedSchedule?.revision === revisionRef.current ? savedSchedule.schedule : backupSchedule}
+            blocked={draftBlocked || localWork}
+            onSchedule={(schedule, next) => {
+              recovery.acknowledgeRevision(next, revisionRef.current);
+              revisionRef.current = next;
+              latestAuthorizedRevision.current = next;
+              sync?.acknowledge(next);
+              setSavedSchedule({ revision: next, schedule });
+              router.refresh();
+            }}
             busy={backupBusy} onBusy={setBackupBusy}
             onRestore={(file) => {
               setRollbackFile(file);

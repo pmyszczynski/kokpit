@@ -79,6 +79,33 @@ describe("backup storage and loader integration", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("derives due times from complete scheduled files and ignores manual or partial copies", async () => {
+    const { backupStatus } = await import("@/config/backupScheduler");
+    const now = 1800000000000;
+    expect(backupStatus(current.backups, now)).toEqual({ last: null, next: null, due: true, error: null });
+    const name = saveBackup(file, current.backups, source, "scheduled", now)!;
+    saveBackup(file, current.backups, source, "manual", now + 42);
+    writeFileSync(join(folder, name.replace(String(now), String(now + 50)) + ".partial"), "unfinished");
+    expect(backupStatus(current.backups, now + 3599999)).toEqual({ last: now, next: now + 3600000, due: false, error: null });
+    expect(backupStatus(current.backups, now + 3600000).due).toBe(true);
+    expect(backupStatus({ ...current.backups!, enabled: false }, now)).toEqual({ last: now, next: null, due: false, error: null });
+  });
+
+  it("reports a failed tick only for its own policy and clears it on a successful retry", async () => {
+    const loader = await import("@/config/loader");
+    const { backupStatus, runScheduledBackup } = await import("@/config/backupScheduler");
+    loader.loadConfig();
+    mkdirSync(join(root, "copies"), { mode: 0o700 });
+    mkdirSync(folder, { mode: 0o700 });
+    chmodSync(folder, 0o755);
+    expect(() => runScheduledBackup()).toThrow("Invalid backup directory");
+    chmodSync(folder, 0o700);
+    expect(backupStatus(current.backups).error).toContain("0700");
+    expect(backupStatus({ ...current.backups!, directory: "elsewhere" }).error).toBeNull();
+    expect(runScheduledBackup()).toMatch(/^kokpit-scheduled-/);
+    expect(backupStatus(current.backups)).toMatchObject({ error: null, due: false });
+  });
+
   it("does nothing when disabled, respects elapsed intervals and rotates only its own files", () => {
     const now = 1800000000000;
     expect(saveBackup(file, undefined, source, "scheduled", now)).toBeNull();

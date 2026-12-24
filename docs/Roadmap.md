@@ -246,6 +246,8 @@ are reassessed separately and are not part of this work.
   - [x] Password-confirmed download of the saved settings.yaml from Settings → Backups
   - [x] Validated schema-v2 restore and migration between instances, with a pre-import copy and local auth/schedule preservation
   - [x] Manual and optional scheduled private local backups with YAML directory, interval and retention controls
+  - [x] [Automatic backup controls in Settings](../README.md#automatic-local-copies) (v0.38.0) — enable or pause, interval, retention and subfolder synchronized with YAML
+  - [x] Last and next automatic backup, live status and actionable storage errors in Settings (v0.38.0)
 
 - [ ] `P0` **Multi-user & roles**
   - Admin role: full access, can edit layout and config
