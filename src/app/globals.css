@@ -1046,6 +1046,12 @@ button:not(:where(.widget-ui button)) {
   margin: 0 auto;
 }
 
+/* High-contrast text needs a light surface behind the title, tabs and controls. */
+:where([data-theme="high-contrast"]) .settings-page {
+  background-color: var(--color-surface);
+  padding: .75rem;
+}
+
 .settings-page__title {
   font-size: 1.5rem;
   font-weight: 700;
@@ -2836,6 +2842,7 @@ button:not(:where(.widget-ui button)) {
     display: grid;
     gap: .7rem;
   }
+  [data-theme="high-contrast"] .backup-status { background-color: var(--color-surface-2); }
   .backup-status dt, .backup-schedule small { font-size: .8rem; color: var(--color-text-muted); }
   .backup-status dd { font-size: .88rem; font-weight: 550; margin-top: .3rem; }
   .backup-status dd[data-state]::before {

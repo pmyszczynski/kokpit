@@ -97,6 +97,20 @@ describe("backup API with real settings and storage", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
+  it("reports an unsupported shared YAML alias without overwriting the file", async () => {
+    const aliased = saved + "policy: &shared { enabled: false }\nbackups: *shared\n";
+    writeFileSync(file, aliased);
+    const { refreshConfigCache } = await import("@/config/server");
+    expect(refreshConfigCache()).toBe("dirty");
+    expect(refreshConfigCache()).toBe("ready");
+    const res = await send(change, { "If-Match": configRevision(aliased) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "unsupported_yaml_update", error: expect.stringContaining("expand shared aliases"),
+    });
+    expect(readFileSync(file, "utf8")).toBe(aliased);
+  });
+
   it("returns safe storage diagnostics separately from the successful policy write", async () => {
     mkdirSync(join(root, "private"), { mode: 0o700 });
     writeFileSync(join(root, "private", schedule.directory), "blocked");

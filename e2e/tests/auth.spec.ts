@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { parse, stringify } from "yaml";
 import { generateSync } from "otplib";
 import { schemaV2Fixtures } from "../helpers/schema-v2";
@@ -294,7 +294,6 @@ test.describe.serial("authentication flow", () => {
     const directory = "daily-" + randomUUID();
     const folder = path.join(root, directory);
     const blocked = "blocked-" + randomUUID();
-    await writeFile(path.join(root, blocked), "not a directory");
     const open = async () => {
       await goto(page, "/settings");
       await page.getByRole("button", { name: "Backups" }).click();
@@ -316,6 +315,7 @@ test.describe.serial("authentication flow", () => {
     const revision = async () => (await page.request.get("/api/settings")).headers()["x-config-revision"];
     let originalRevision: string | undefined;
     try {
+      await writeFile(path.join(root, blocked), "not a directory", { flag: "wx" });
       await goto(page, "/login");
       await page.getByPlaceholder("Username").fill(ADMIN.username);
       await page.getByPlaceholder("Password").fill(ADMIN.password);
@@ -372,9 +372,25 @@ test.describe.serial("authentication flow", () => {
       await page.getByRole("button", { name: "Refresh status" }).click();
       await expect(status).toContainText("Active");
       expect(await readdir(folder)).toEqual(copies);
+      await page.getByRole("button", { name: "Appearance", exact: true }).click();
+      await page.getByRole("button", { name: "high-contrast", exact: true }).click();
+      await page.getByRole("button", { name: "Backups", exact: true }).click();
+      await expect(toggle).toBeDisabled();
+      await page.getByRole("button", { name: "Refresh status" }).click();
+      await expect(status).toContainText("Active");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "high-contrast");
+      await expect(page.locator(".settings-page")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      expect(await status.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(240, 240, 240)");
     } finally {
-      await writeFile(file, original);
-      if (originalRevision) await expect.poll(revision).toBe(originalRevision);
+      try {
+        await writeFile(file, original);
+        if (originalRevision) await expect.poll(revision).toBe(originalRevision);
+      } finally {
+        await Promise.all([
+          rm(path.join(root, blocked), { force: true }),
+          rm(folder, { recursive: true, force: true, maxRetries: 3 }),
+        ]);
+      }
     }
   });
 

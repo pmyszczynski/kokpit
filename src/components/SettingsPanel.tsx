@@ -98,7 +98,9 @@ export default function SettingsPanel({
   const [, startTransition] = useTransition();
   const [selectedTab, setActiveTab] = useState<Tab | "backups">("appearance");
   const activeTab = selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
-  const [savedSchedule, setSavedSchedule] = useState<{ revision: string; schedule: KokpitConfig["backups"] }>();
+  // Other settings writes can advance the revision before router.refresh
+  // supplies the saved policy. Keep it until the server snapshot advances.
+  const [savedSchedule, setSavedSchedule] = useState<KokpitConfig["backups"]>();
   const [backupBusy, setBackupBusy] = useState(false);
   const [rollbackFile, setRollbackFile] = useState<string>();
 
@@ -425,6 +427,7 @@ export default function SettingsPanel({
     serverRevisionRef.current = initialRevision;
     latestAuthorizedRevision.current = initialRevision;
     confirmedConfigRef.current = config;
+    setSavedSchedule(undefined);
     if (initialRevision === revisionRef.current) return;
     if (localWork || unsaved?.dirty) {
       conflictRef.current = true; setConflict(true);
@@ -1103,14 +1106,14 @@ export default function SettingsPanel({
 
       <div className="settings-content">
         {activeTab === "backups" && showSessionManager && (
-          <BackupPanel revision={revisionRef.current} schedule={savedSchedule?.revision === revisionRef.current ? savedSchedule.schedule : backupSchedule}
+          <BackupPanel revision={revisionRef.current} schedule={savedSchedule ?? backupSchedule}
             blocked={draftBlocked || localWork}
             onSchedule={(schedule, next) => {
               recovery.acknowledgeRevision(next, revisionRef.current);
               revisionRef.current = next;
               latestAuthorizedRevision.current = next;
               sync?.acknowledge(next);
-              setSavedSchedule({ revision: next, schedule });
+              setSavedSchedule(schedule);
               router.refresh();
             }}
             busy={backupBusy} onBusy={setBackupBusy}

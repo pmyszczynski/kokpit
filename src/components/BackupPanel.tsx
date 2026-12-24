@@ -61,8 +61,10 @@ export default function BackupPanel({ revision, blocked, schedule = defaults, bu
   }
   const locked = blocked || Boolean(unsaved?.dirty && !dirty);
 
+  const disabled = busy || locked;
+
   async function run(action: Operation) {
-    if (busy || locked || !password) return;
+    if (disabled || !password) return;
     if (action === "schedule" ? !dirty || !valid : dirty) return;
     if (action === "import" && (!confirm || !file)) return;
     const finishWrite = (action === "import" || action === "schedule") ? unsaved?.beginWrite() : undefined;
@@ -125,31 +127,31 @@ export default function BackupPanel({ revision, blocked, schedule = defaults, bu
       {message && <div role={message.failed ? "alert" : "status"} className="backup-result">
         {message.text}
       </div>}
-      <fieldset disabled={busy || locked} className="settings-fieldset settings-section">
+      <div className="settings-section">
         <label>Current password
-          <input className="settings-input" type="password" autoComplete="current-password"
+          <input disabled={disabled} className="settings-input" type="password" autoComplete="current-password"
             value={password} onChange={event => setPassword(event.target.value)} />
         </label>
         <div className="backup-schedule">
           <div className="schedule-row">
             <h3><BackupIcon path="M12 3a9 9 0 1 0 .01 0M12 7v5l3 2" />Automatic backups</h3>
             <label className="schedule-switch">
-              <input type="checkbox" role="switch" aria-label="Enable automatic backups" checked={fields.enabled}
+              <input disabled={disabled} type="checkbox" role="switch" aria-label="Enable automatic backups" checked={fields.enabled}
                 onChange={event => update({ enabled: event.target.checked })} />
               {fields.enabled ? "On" : "Off"}
             </label>
           </div>
           <div className="schedule-fields">
             <label>Interval (hours)
-              <input type="number" className="settings-input" min="1" max="8760" value={fields.interval_hours}
+              <input disabled={disabled} type="number" className="settings-input" min="1" max="8760" value={fields.interval_hours}
                 aria-invalid={!validHours} onChange={event => update({ interval_hours: event.target.value })} />
             </label>
             <label>Copies per type
-              <input type="number" className="settings-input" min="1" max="365" value={fields.keep}
+              <input disabled={disabled} type="number" className="settings-input" min="1" max="365" value={fields.keep}
                 aria-invalid={!validKeep} onChange={event => update({ keep: event.target.value })} />
             </label>
             <label>Subfolder
-              <input className="settings-input" value={fields.directory} autoComplete="off" spellCheck={false}
+              <input disabled={disabled} className="settings-input" value={fields.directory} autoComplete="off" spellCheck={false}
                 aria-invalid={!validDirectory} onChange={event => update({ directory: event.target.value })} />
             </label>
           </div>
@@ -159,9 +161,9 @@ export default function BackupPanel({ revision, blocked, schedule = defaults, bu
           <p>All backup types use this subfolder and retention limit. Existing files stay in their original folder.</p>
           <BackupStatus key={revision} enabled={schedule.enabled} revision={revision} />
           <div className="schedule-buttons">
-            <button type="button" className="settings-save-btn" disabled={!dirty || !valid || !password}
+            <button type="button" className="settings-save-btn" disabled={disabled || !dirty || !valid || !password}
               onClick={() => run("schedule")}>Save schedule</button>
-            {dirty && <button type="button" className="settings-btn" onClick={reset}>Discard changes</button>}
+            {dirty && <button type="button" className="settings-btn" disabled={busy} onClick={reset}>Discard changes</button>}
             {dirty && !password && <small>Enter your current password above to save.</small>}
           </div>
         </div>
@@ -169,27 +171,27 @@ export default function BackupPanel({ revision, blocked, schedule = defaults, bu
           <div>
             <h3><BackupIcon path="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />Download a copy</h3>
             <p>Save the current settings.yaml to this device, including comments.</p>
-            <button type="button" className="settings-save-btn" disabled={dirty || !password} onClick={() => run("export")}>Export settings.yaml</button>
+            <button type="button" className="settings-save-btn" disabled={disabled || dirty || !password} onClick={() => run("export")}>Export settings.yaml</button>
           </div>
           <div>
             <h3><BackupIcon path="M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1" />Back up on this server</h3>
             <p>Save a private copy in {schedule.directory}/ without changing the automatic schedule.</p>
-            <button type="button" className="settings-btn" disabled={dirty || !password} onClick={() => run("manual")}>Back up now</button>
+            <button type="button" className="settings-btn" disabled={disabled || dirty || !password} onClick={() => run("manual")}>Back up now</button>
           </div>
         </div>
         <div className="backup-import">
           <h3><BackupIcon path="M4 5v6h6M4 11a8 8 0 1 1 2 7M12 8v5l3 2" />Restore from a file</h3>
           <p>Choose a trusted schema-v2 YAML file up to 2 MiB. Kokpit saves a rollback copy first.
             This server keeps its authentication settings and backup schedule.</p>
-          <input aria-label="Settings YAML file" type="file" accept=".yaml,.yml" onChange={event => {
+          <input disabled={disabled} aria-label="Settings YAML file" type="file" accept=".yaml,.yml" onChange={event => {
             setFile(event.target.files?.[0]); setConfirm(false); setMessage(undefined);
           }} />
-          {file && <label><input type="checkbox" checked={confirm} onChange={event => setConfirm(event.target.checked)} />
+          {file && <label><input disabled={disabled} type="checkbox" checked={confirm} onChange={event => setConfirm(event.target.checked)} />
             {" "}Replace the current dashboard with this file</label>}
-          <button type="button" className="settings-save-btn" disabled={dirty || !password || !file || !confirm}
+          <button type="button" className="settings-save-btn" disabled={disabled || dirty || !password || !file || !confirm}
             onClick={() => run("import")}>Restore settings</button>
         </div>
-      </fieldset>
+      </div>
     </section>
   );
 }

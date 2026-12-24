@@ -1398,6 +1398,50 @@ describe("SettingsPanel - automatic backups", () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
+  it("keeps the saved schedule across another write until server props catch up", async () => {
+    const updated = { ...schedule, keep: 17 };
+    const fetchMock = vi.fn().mockImplementation((_url, init) => {
+      if (init?.method === "PATCH") return Promise.resolve(Response.json({}, { headers: { "X-Config-Revision": "third" } }));
+      if (init?.method === "POST") return Promise.resolve(Response.json({ schedule: updated }, {
+        headers: { "X-Config-Revision": "second" },
+      }));
+      return Promise.resolve(jsonResponse({ last, next: last + 43200000, due: false, error: null }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="first" />);
+    const tab = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    tab("Backups");
+    fireEvent.change(screen.getByLabelText("Copies per type"), { target: { value: "17" } });
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "example" } });
+    tab("Save schedule");
+    expect(await screen.findByText("Schedule saved to settings.yaml.")).toBeVisible();
+    tab("Appearance");
+    tab("light");
+    tab("Save");
+    expect(await screen.findByText("Saved ✓")).toBeVisible();
+    tab("Backups");
+    expect(screen.getByLabelText("Copies per type")).toHaveValue(17);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/settings/backup", expect.objectContaining({
+      headers: expect.objectContaining({ "If-Match": "third" }),
+    }));
+    rerender(<SettingsPanel config={makeConfig()} backupSchedule={{ ...schedule, keep: 20 }} initialRevision="external" />);
+    await waitFor(() => expect(screen.getByLabelText("Copies per type")).toHaveValue(20));
+  });
+
+  it("keeps status refresh available when an appearance draft blocks writes", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ last, next: last + 43200000, due: false, error: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SettingsPanel config={makeConfig()} backupSchedule={schedule} initialRevision="original" />);
+    fireEvent.click(screen.getByRole("button", { name: "light" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    expect(await screen.findByText("Active")).toBeVisible();
+    expect(screen.getByRole("switch")).toBeDisabled();
+    expect(screen.getByLabelText("Current password")).toBeDisabled();
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/settings/backup", expect.objectContaining({ method: "GET" })));
+  });
+
   it("recovers from a status read failure and keeps the draft after rejected credentials", async () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new Error("sensitive path"))
       .mockResolvedValueOnce(jsonResponse({ last: null, next: null, due: true, error: null }))

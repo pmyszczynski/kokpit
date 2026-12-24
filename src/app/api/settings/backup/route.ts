@@ -6,6 +6,7 @@ import { backupSettings, writeConfigSnapshot, ConfigRevisionMismatchError, getCo
 import { backupStatus, checkSchedule } from "@/config/backupScheduler";
 import { BackupSchema } from "@/config/schema";
 import { configRevision, CONFIG_REVISION_HEADER } from "@/config/revision";
+import { UnsupportedYamlUpdateError } from "@/config/reconcileYaml";
 import { InvalidBackupError } from "@/config/importSettings";
 import { readJsonObject, RequestBodyError, SETTINGS_BODY_BYTES } from "@/lib/requestBody";
 
@@ -85,6 +86,9 @@ export async function POST(request: Request) {
       : backupSettings({ config, source }, "manual");
     return Response.json({ filename }, { headers });
   } catch (cause) {
+    if (cause instanceof UnsupportedYamlUpdateError) {
+      return Response.json({ error: cause.message, code: cause.code }, { status: 400, headers });
+    }
     if (cause instanceof RequestBodyError) return error(cause.message, cause.status);
     if (cause instanceof InvalidBackupError) return error(cause.message, 400);
     if (cause instanceof ConfigRevisionMismatchError) return conflict();

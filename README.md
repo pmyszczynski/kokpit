@@ -472,7 +472,10 @@ The status area shows the **saved** schedule. It displays the latest automatic
 copy in the selected folder and the next due time in your browser's local time.
 Manual and pre-import copies do not reset this clock. When a copy is due, saving
 checks the schedule immediately. Switching off leaves existing copies intact.
-Re-enabling before the next deadline does not create another copy.
+Re-enabling with the same folder and interval before the next deadline does
+not create another copy. Choosing a new folder starts a separate history.
+An empty folder is due immediately. Shortening the interval can also make a
+copy due now.
 
 - **Active** means the next deadline is in the future. **Due** means the
   scheduler will check again within a minute while the server is running.
