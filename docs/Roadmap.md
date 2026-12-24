@@ -242,10 +242,10 @@ are reassessed separately and are not part of this work.
 
 > Goal: Production-ready feature set. Multi-user, extended integrations, power-user UX.
 
-- [ ] `P0` **Config import / export / backup**
-  - One-click `settings.yaml` export from UI
-  - Import to restore or migrate between instances
-  - Optional scheduled backup to a local path (configurable in YAML)
+- [x] `P0` **[Config import / export / backup](../README.md#configuration-backups)** (v0.37.0)
+  - [x] Password-confirmed download of the saved settings.yaml from Settings → Backups
+  - [x] Validated schema-v2 restore and migration between instances, with a pre-import copy and local auth/schedule preservation
+  - [x] Manual and optional scheduled private local backups with YAML directory, interval and retention controls
 
 - [ ] `P0` **Multi-user & roles**
   - Admin role: full access, can edit layout and config

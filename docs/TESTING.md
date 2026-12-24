@@ -38,6 +38,17 @@ coexist). The build identity tests check compiled metadata. The browser probe
 test compares both live API responses with the package and lockfile versions.
 After deployment repeat the probe against the published image.
 
+## Configuration backup coverage
+
+Run `npx vitest run src/__tests__/config/backups.test.ts` for policy and
+filesystem tests. The production auth suite prepares an isolated config under
+`e2e/.runtime/auth` and uses a fresh backup folder for each run. Its browser
+test checks the scheduled startup copy, rejected requests, download bytes,
+manual copy, replacement confirmation, rollback and stale revisions. Run
+the full serial suite so setup creates the test account. The public suite
+checks the disabled-auth boundary. Use synthetic configs for screenshots
+and recordings. Never publish test credentials or real settings files.
+
 ## Unit tests
 
 `src/__tests__/**` mirrors `src/`. Conventions:

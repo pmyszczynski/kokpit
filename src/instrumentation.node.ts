@@ -1,3 +1,4 @@
+import { startBackupScheduler } from "./config/backupScheduler";
 import { loadConfig } from "./config/server";
 import { startConfigWatcher } from "./config/watcher";
 import { getServerSecret } from "./auth/serverSecret";
@@ -12,3 +13,4 @@ const config = loadConfig();
 startDatabaseLifecycle(config);
 
 startConfigWatcher();
+startBackupScheduler();

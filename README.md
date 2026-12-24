@@ -199,7 +199,7 @@ to `<project-root>/settings.yaml`; the published Docker image defaults to
 `./data/settings.yaml`. Set `KOKPIT_CONFIG_PATH` to use another location.
 
 The in-app settings panel (accessible via the ⚙ icon in the navbar) has
-Appearance, Layout, Groups, Services, Bookmarks, and Authentication tabs. It
+Appearance, Layout, Groups, Services, Bookmarks, and Authentication tabs. Signed-in users also have [Backups](#configuration-backups). It
 reads from and writes back to the same file, and changes take effect without a
 restart. You can also edit the YAML directly.
 
@@ -426,6 +426,72 @@ addresses. Browser requests identify a saved service rather than supplying a
 destination URL. Link-local addresses and known cloud metadata endpoints are
 blocked. Redirect responses count as reachable, but Kokpit does not follow them.
 
+## Configuration backups
+
+Sign in, save any drafts and open **Settings → Backups**. Confirm your current
+password for each operation. The tab and API require authentication even on a
+trusted network. When authentication is off, use the host filesystem or enable
+scheduled backups in YAML.
+
+**Keep every copy private.** It contains the original integration passwords,
+tokens and API keys in plain text. Use HTTPS, restrict filesystem access and
+keep a protected off-host copy. Never attach a real backup to an issue.
+
+- **Export settings.yaml** downloads the saved YAML including its comments.
+- **Back up now** writes a private copy on the server and displays the filename.
+- **Restore settings** replaces the dashboard configuration. Select a trusted
+  UTF-8 YAML file, confirm replacement and enter your password. Kokpit validates
+  the file and saves the previous YAML before writing. Open the dashboard to
+  verify the result. A conflicting edit or failed rollback copy stops the restore.
+
+To move between instances, set up the destination account first. Export on
+the old instance and restore on the new one. The destination keeps its own
+authentication policy and backup schedule. Check integration addresses, mounted
+paths and credentials before importing. A file can change service connections
+and custom CSS. Uploaded icons and backgrounds must be copied separately.
+
+The browser accepts current schema-v2 files up to 2 MiB. Expand aliases first.
+For older layouts, start an isolated instance with a copy of the old YAML so
+Kokpit can migrate it, then export again. To recover without the UI, stop
+Kokpit, preserve the current file, copy the desired backup over the configured
+settings file, restore permissions and restart. A host-level replacement also
+restores the file's authentication policy and schedule. Review both first.
+
+### Automatic local copies
+
+Add this top-level section to `settings.yaml` to enable daily snapshots.
+
+```yaml
+backups:
+  enabled: true
+  directory: settings
+  interval_hours: 24
+  keep: 14
+```
+
+By default, the root is `.kokpit-backups` beside the settings file. The example
+writes to `/data/.kokpit-backups/settings/` in Docker, or
+`./data/.kokpit-backups/settings/` on the quick-start host. For another
+disk, mount a private writable directory and set `KOKPIT_BACKUP_ROOT` to its
+absolute path inside the container. Use a dedicated root for each instance,
+outside public, upload and source directories. The filesystem must support
+hard links. The YAML directory is a single subfolder name (1–64 letters,
+digits, underscores or hyphens, beginning with a letter or digit).
+
+Scheduling defaults to off. The first due copy runs at startup or within a
+minute of enabling the schedule. The server checks every minute while running
+and resumes based on the latest scheduled file after restart. Set the interval
+from 1 to 8760 hours. Keep 1–365 files **per kind** (scheduled, manual and
+before-import), default 14. Rotation applies in the selected directory after a
+successful write of that kind. Moving directories leaves old copies in place.
+Check file timestamps and server logs for storage errors. To use a server copy
+in the browser, transfer it privately to your device and select it for restore.
+
+These operations cover configuration only. For full disaster recovery, also
+preserve the SQLite database, session secret and uploads. With quick-start
+Docker, stop the container and back up the entire mounted data directory,
+including hidden files. Preserve any externally configured secrets separately.
+
 ## Login sessions
 
 Password login and TOTP verification each allow at most ten failed or pending
@@ -517,6 +583,7 @@ return `413`. Limits count actual streamed UTF-8 bytes, including when
 | Setup and authentication/session JSON | 16 KiB (16,384 bytes) |
 | Icon detection JSON | 64 KiB (65,536 bytes) |
 | Widget connection-test JSON | 256 KiB (262,144 bytes) |
+| Backup JSON | 4 MiB + 16 KiB for the JSON envelope, 2 MiB for imported YAML |
 | Settings PATCH JSON | 2 MiB (2,097,152 bytes) |
 | Saved-service ping JSON | 1 KiB (1,024 bytes; existing limit) |
 | Icon multipart upload | 2 MiB decoded file plus 64 KiB total multipart overhead |

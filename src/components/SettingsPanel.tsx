@@ -22,6 +22,7 @@ import ServiceForm from "./ServiceForm";
 import GroupsTab from "./GroupsTab";
 import BookmarksTab from "./BookmarksTab";
 import BookmarkGroupForm from "./BookmarkGroupForm";
+import BackupPanel from "./BackupPanel";
 import SessionManager from "./SessionManager";
 import {
   persistLegacyServices,
@@ -84,16 +85,19 @@ export default function SettingsPanel({
   config,
   showSessionManager = config.auth.enabled,
   initialRevision = "",
+  backupSchedule,
 }: {
   config: ClientSafeSettings;
   showSessionManager?: boolean;
   initialRevision?: string;
+  backupSchedule?: KokpitConfig["backups"];
 }) {
   const router = useRouter();
   const unsaved = useUnsavedChanges();
   const sync = useConfigurationSync();
   const [, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<Tab>("appearance");
+  const [activeTab, setActiveTab] = useState<Tab | "backups">("appearance");
+  const [backupBusy, setBackupBusy] = useState(false);
 
   // Appearance
   const [theme, setTheme] = useState(config.appearance.theme);
@@ -1058,12 +1062,12 @@ export default function SettingsPanel({
         </div>
       )}
       <nav className="settings-tabs" aria-label="Settings sections">
-        {(["appearance", "layout", "groups", "services", "bookmarks", "auth"] as Tab[]).map((tab) => (
+        {(["appearance", "layout", "groups", "services", "bookmarks", "auth", ...(showSessionManager ? ["backups"] : [])] as (Tab | "backups")[]).map((tab) => (
           <button
             key={tab}
             className={`settings-tab${activeTab === tab ? " settings-tab--active" : ""}`}
             onClick={() => setActiveTab(tab)}
-            disabled={servicesWritePending}
+            disabled={servicesWritePending || backupBusy}
           >
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
@@ -1071,6 +1075,11 @@ export default function SettingsPanel({
       </nav>
 
       <div className="settings-content">
+        {activeTab === "backups" && showSessionManager && (
+          <BackupPanel revision={revisionRef.current} schedule={backupSchedule}
+            blocked={draftBlocked || localWork || Boolean(unsaved?.dirty)}
+            busy={backupBusy} onBusy={setBackupBusy} />
+        )}
         {/* APPEARANCE */}
         {activeTab === "appearance" && (
           <section className="settings-section">

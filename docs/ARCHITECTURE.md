@@ -73,6 +73,38 @@ Compose configuration mounts that directory from the host. Uploaded assets are
 stored beneath the uploads directory; upload routes validate file types and
 sanitize SVGs.
 
+### Configuration transfers and local rotation
+
+`POST /api/settings/backup` is the only browser route returning raw YAML.
+Keep it separate from the redacted settings projection. All operations require
+enabled authentication, the trusted mutation header, a session, the current
+password and `If-Match` from `X-Config-Revision`. Read bounded JSON after the
+initial authorization. Revalidate the session across bcrypt and compare the
+fresh stable source after all awaits. Responses use private no-store headers.
+Do not log request bodies, raw parser exceptions, backup contents or passwords.
+
+| JSON action | Additional inputs | Success |
+| --- | --- | --- |
+| `export` | `password` | Exact YAML attachment |
+| `manual` | `password` | Local filename |
+| `import` | `password`, `source`, `confirm: true` | Rollback filename |
+
+Import rejects unsupported documents and migrations, replaces the uploaded
+auth and backup sections with local policy, then validates the serialized
+candidate through the ordinary loader without allowing migrations. The loader
+locks and checks the authorized source, writes a private rollback copy, uses
+the existing no-replace installation protocol, then publishes through the same
+cache and lifecycle listeners as PATCH. Do not garbage-collect uploads during
+restore. YAML rollback can still require separately restored uploads.
+
+Node instrumentation starts one unreferenced timer per process. Ticks read
+published policy and take the same inter-process lock before checking the
+last scheduled timestamp. No external scheduler, request or browser is needed.
+The storage module accepts a validated directory component below an operator
+root, uses exclusive temporary files and hard links, and rotates only regular
+files of the same kind after publication. Keep the root under operator control.
+See [operator instructions](../README.md#configuration-backups).
+
 ## Authentication and authorization
 
 Users live in SQLite (`src/auth/db.ts`) with bcrypt password hashes, optional

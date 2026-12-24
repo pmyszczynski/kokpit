@@ -22,6 +22,8 @@ import { configRevision } from "./revision";
 import { GENERIC_SERVICE_FOOTPRINT, isTileFootprint, legacyWidgetFootprint } from "@/layout/grid";
 import { resolveServiceSize } from "./resolve";
 import { reconcileSettingsDocument } from "./reconcileYaml";
+import { saveBackup } from "./backupFiles";
+import { InvalidBackupError, prepareImport } from "./importSettings";
 import { notifyConfigPublished } from "./publication";
 
 const CONFIG_PATH = process.env.KOKPIT_CONFIG_PATH ?? path.join(process.cwd(), "settings.yaml");
@@ -1004,14 +1006,56 @@ export function writeConfigSnapshot(
       throw error;
     }
   });
+  return publishSettings(persistedConfig!, persistedSource!);
+}
+
+function publishSettings(config: KokpitConfig, source: string): WrittenConfigSnapshot {
   const cache = configCache();
-  cache.config = persistedConfig!;
-  cache.source = persistedSource!;
+  cache.config = config;
+  cache.source = source;
   cache.pendingSource = null;
   cache.state = "ready";
   resetCacheRefresh(cache);
-  notifyConfigPublished(persistedConfig!);
-  return { config: persistedConfig!, source: persistedSource! };
+  notifyConfigPublished(config);
+  return { config, source };
+}
+
+function checkSource(source: string) {
+  if (readFileSync(/* turbopackIgnore: true */ CONFIG_PATH, "utf8") !== source) {
+    throw revisionMismatchForCurrentConfig();
+  }
+}
+
+export function backupSettings(snapshot: WrittenConfigSnapshot, kind: "manual" | "scheduled") {
+  return withConfigLock(() => {
+    checkSource(snapshot.source);
+    return saveBackup(CONFIG_PATH, snapshot.config.backups, snapshot.source, kind);
+  });
+}
+
+export function importSettings(snapshot: WrittenConfigSnapshot, upload: string) {
+  const source = prepareImport(upload, snapshot.config);
+  let candidate;
+  try {
+    candidate = loadConfigAttempt(source, false);
+    if (candidate?.state !== "ready") throw new InvalidBackupError();
+  } catch {
+    throw new InvalidBackupError();
+  }
+  const name = withConfigLock(() => {
+    checkSource(snapshot.source);
+    const rollback = saveBackup(CONFIG_PATH, snapshot.config.backups, snapshot.source, "before-import");
+    const temp = CONFIG_PATH + ".tmp-" + randomUUID();
+    try {
+      writeFileSync(/* turbopackIgnore: true */ temp, source, { flag: "wx", flush: true, mode: 0o600 });
+      if (!installConfigIfSourceUnchanged(snapshot.source, temp)) throw revisionMismatchForCurrentConfig();
+    } finally {
+      try { unlinkSync(/* turbopackIgnore: true */ temp); } catch { /* already installed */ }
+    }
+    return rollback;
+  });
+  publishSettings(candidate.config, source);
+  return name;
 }
 
 /** Backwards-compatible config-only wrapper for server callers. */
