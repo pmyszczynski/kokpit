@@ -13,7 +13,7 @@ await prepareRuntimeConfig({
   sourcePath: resolve("e2e/fixtures/auth-settings.yaml"),
 });
 const root = join(runtime, "auth-backups");
-await mkdir(root, { recursive: true });
+await mkdir(root, { recursive: true, mode: 0o700 });
 if (!(await lstat(root)).isDirectory()) throw new Error("Expected an isolated backup directory");
 const folder = basename(await mkdtemp(join(root, "test-")));
 await appendFile(config, "\nbackups:\n  enabled: true\n  directory: " + folder + "\n  keep: 3\n");

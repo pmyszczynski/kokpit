@@ -16,8 +16,8 @@ export function prepareImport(source: string, current: KokpitConfig) {
     if (doc.errors.length || doc.warnings.length || !isMap(doc.contents)) throw new InvalidBackupError();
     visit(doc, {
       Alias() { throw new InvalidBackupError(); },
-      Pair(_, pair, path) {
-        if (path.length > 64 || !isScalar(pair.key) || typeof pair.key.value !== "string"
+      Pair(_, pair) {
+        if (!isScalar(pair.key) || typeof pair.key.value !== "string"
           || ["__proto__", "prototype", "constructor"].includes(pair.key.value)) throw new InvalidBackupError();
       },
     });

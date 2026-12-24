@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -10,6 +10,7 @@ import { saveBackup } from "@/config/backupFiles";
 
 const source = `# Original
 schema_version: 2
+old_extension: remove-on-restore
 auth: { enabled: true, session_idle_timeout_hours: 2 }
 backups: { enabled: true, directory: home, interval_hours: 1, keep: 2 }
 appearance: { theme: light }
@@ -46,7 +47,15 @@ describe("backup policy and import validation", () => {
   it.each(["", "broken: [private", "schema_version: 1", "schema_version: 3", "schema_version: 2\nservices: private",
     "schema_version: 2\na: &first text\nb: *first", "schema_version: 2\nschema_version: 2",
     "schema_version: 2\n---\nprivate", "schema_version: 2\n__proto__: private"])("rejects invalid YAML without echoing it", value => {
-    expect(() => prepareImport(value, current)).toThrow(/^Choose a valid/);
+    expect(() => prepareImport(value, current)).toThrow(new Error(
+      "Choose a valid, current schema-v2 settings.yaml (up to 2 MiB). Expand YAML aliases before import."
+    ));
+  });
+
+  it("accepts deeply nested extension data supported by the loader", () => {
+    const nested = "extension: " + "{ item: ".repeat(42) + "value" + " }".repeat(42);
+    const uploaded = incoming + nested;
+    expect(parse(prepareImport(uploaded, current)).extension).toEqual(parse(uploaded).extension);
   });
 
   it("counts the UTF-8 bytes before parsing", () => {
@@ -96,10 +105,25 @@ describe("backup storage and loader integration", () => {
     const previous = loader.importSettings({ config: current, source }, incoming);
     expect(readFileSync(join(folder, previous!), "utf8")).toBe(source);
     const installed = readFileSync(file, "utf8");
+    expect(parse(installed)).not.toHaveProperty("old_extension");
+    expect(loader.getConfig()).not.toHaveProperty("old_extension");
     expect(loader.getConfigSnapshotForWrite()).toMatchObject({ source: installed, state: "ready",
       config: { appearance: { theme: "oled" }, auth: current.auth, backups: current.backups } });
     loader.importSettings({ config: loader.getConfig(), source: installed }, source);
     expect(loader.getConfig().appearance.theme).toBe("light");
+  });
+
+  it("rejects pre-existing non-private storage without changing mount permissions", () => {
+    const mount = join(root, "copies");
+    mkdirSync(mount, { mode: 0o700 });
+    mkdirSync(folder, { mode: 0o700 });
+    for (const dir of [mount, folder]) {
+      chmodSync(dir, 0o755);
+      expect(() => saveBackup(file, current.backups, source, "manual")).toThrow("Invalid backup directory");
+      expect(statSync(dir).mode & 0o777).toBe(0o755);
+      expect(readdirSync(folder)).toEqual([]);
+      chmodSync(dir, 0o700);
+    }
   });
 
   it("rejects migrations, stale editors and an unusable rollback path without replacing the file", async () => {
@@ -107,7 +131,7 @@ describe("backup storage and loader integration", () => {
     loader.loadConfig();
     const restore = () => loader.importSettings({ config: current, source }, incoming);
     expect(() => loader.importSettings({ config: current, source }, incoming + "layout: { columns: 4 }")).toThrow(/schema-v2/);
-    mkdirSync(join(root, "copies"));
+    mkdirSync(join(root, "copies"), { mode: 0o700 });
     symlinkSync(root, folder);
     expect(restore).toThrow(/Invalid backup directory/);
     expect(readFileSync(file, "utf8")).toBe(source);

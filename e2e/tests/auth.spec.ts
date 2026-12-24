@@ -271,6 +271,9 @@ test.describe.serial("authentication flow", () => {
     await page.getByRole("checkbox", { name: /Replace the current dashboard/ }).check();
     await restore.click();
     await expect(page.getByText(/Settings restored/)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "oled");
+    await expect(page.getByText(/settings.yaml changed on disk/)).toHaveCount(0);
     await checkCopy("before-import");
     expect(parse(await readFile(configPath, "utf8"))).toMatchObject({
       auth: parse(original).auth, backups: expect.objectContaining({ enabled: true }), appearance: { theme: "oled" },

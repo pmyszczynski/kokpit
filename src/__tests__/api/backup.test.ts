@@ -93,7 +93,7 @@ describe("backup API with real settings and storage", () => {
     const invalid = await send({ ...restore, source: "sensitive: [" });
     expect(invalid.status).toBe(400);
     expect(await invalid.text()).not.toContain("sensitive");
-    mkdirSync(join(root, "private"));
+    mkdirSync(join(root, "private"), { mode: 0o700 });
     writeFileSync(join(root, "private", "settings"), "blocked");
     const unavailable = await send({ ...restore, source: saved });
     expect(unavailable.status).toBe(500);

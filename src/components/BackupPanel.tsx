@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUnsavedChanges } from "./unsaved/UnsavedChangesProvider";
 import type { KokpitConfig } from "@/config/schema";
 import { SETTINGS_BODY_BYTES } from "@/lib/requestBody";
 
@@ -15,22 +16,24 @@ function BackupIcon({ path }: { path: string }) {
 
 type Operation = "export" | "manual" | "import";
 
-export default function BackupPanel({ revision, blocked, schedule, busy, onBusy }: {
+export default function BackupPanel({ revision, blocked, schedule, busy, onBusy, onRestore }: {
   revision: string;
   blocked: boolean;
   schedule: KokpitConfig["backups"];
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  onRestore: (filename: string) => void;
 }) {
   const [password, setPassword] = useState("");
   const [file, setFile] = useState<File>();
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState<{ failed?: boolean; text: string }>();
-  const [restored, setRestored] = useState(false);
+  const unsaved = useUnsavedChanges();
 
   async function run(action: Operation) {
-    if (busy || blocked || !password || restored) return;
+    if (busy || blocked || !password) return;
     if (action === "import" && (!confirm || !file)) return;
+    const finishWrite = action === "import" ? unsaved?.beginWrite() : undefined;
     onBusy(true);
     setMessage(undefined);
     try {
@@ -58,8 +61,8 @@ export default function BackupPanel({ revision, blocked, schedule, busy, onBusy 
         setMessage({ text: "Download started. Store settings.yaml in a private location." });
       } else {
         const { filename } = await response.json();
-        if (action === "import") setRestored(true);
-        setMessage({ text: (action === "import" ? "Settings restored. Previous settings saved as " : "Backup saved as ") + filename });
+        if (action === "import") onRestore(filename);
+        else setMessage({ text: "Backup saved as " + filename });
       }
     } catch {
       setMessage({ failed: true, text: "Could not complete the request. Check the file encoding and connection, then reload to verify settings." });
@@ -67,6 +70,7 @@ export default function BackupPanel({ revision, blocked, schedule, busy, onBusy 
       setPassword("");
       setConfirm(false);
       onBusy(false);
+      finishWrite?.();
     }
   }
 
@@ -77,16 +81,11 @@ export default function BackupPanel({ revision, blocked, schedule, busy, onBusy 
         <p>These files contain integration passwords and API keys in plain text. Keep them private.
           Account data, uploaded images and the server secret are stored separately.</p>
       </div>
-      {blocked && !restored && <p role="alert">Save or discard changes and resolve any conflicts before continuing.</p>}
+      {blocked && !busy && <p role="alert">Save or discard changes and resolve any conflicts before continuing.</p>}
       {message && <div role={message.failed ? "alert" : "status"} className="backup-result">
         {message.text}
-        {restored && (
-          <button type="button" className="settings-save-btn" onClick={() => window.location.assign("/")}>
-            Open dashboard
-          </button>
-        )}
       </div>}
-      <fieldset disabled={busy || blocked || restored} className="settings-fieldset settings-section">
+      <fieldset disabled={busy || blocked} className="settings-fieldset settings-section">
         <label>Current password
           <input className="settings-input" type="password" autoComplete="current-password"
             value={password} onChange={event => setPassword(event.target.value)} />

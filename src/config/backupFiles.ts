@@ -12,7 +12,9 @@ function privateDirectory(dir: string) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
   // Reject symlinks, including a symlink to another directory.
-  if (!lstatSync(/* turbopackIgnore: true */ dir).isDirectory()) throw new Error("Invalid backup directory");
+  const info = lstatSync(/* turbopackIgnore: true */ dir);
+  // Never silently change access on an operator-provided mount.
+  if (!info.isDirectory() || (info.mode & 0o077) !== 0) throw new Error("Invalid backup directory");
 }
 
 /** Caller owns the settings lock. Only complete files become visible as YAML. */

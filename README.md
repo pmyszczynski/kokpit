@@ -452,7 +452,9 @@ and custom CSS. Uploaded icons and backgrounds must be copied separately.
 
 The browser accepts current schema-v2 files up to 2 MiB. Expand aliases first.
 For older layouts, start an isolated instance with a copy of the old YAML so
-Kokpit can migrate it, then export again. To recover without the UI, stop
+Kokpit can migrate it. If login is disabled, copy the migrated YAML directly
+from the isolated host. Otherwise sign in and export the migrated file.
+To recover without the UI, stop
 Kokpit, preserve the current file, copy the desired backup over the configured
 settings file, restore permissions and restart. A host-level replacement also
 restores the file's authentication policy and schedule. Review both first.
@@ -475,7 +477,10 @@ writes to `/data/.kokpit-backups/settings/` in Docker, or
 disk, mount a private writable directory and set `KOKPIT_BACKUP_ROOT` to its
 absolute path inside the container. Use a dedicated root for each instance,
 outside public, upload and source directories. The filesystem must support
-hard links. The YAML directory is a single subfolder name (1–64 letters,
+hard links. Give both the backup root and its subfolder mode `0700` and
+ownership by the Kokpit process. Kokpit creates private directories when
+absent and refuses shared permissions or symlinks on either directory.
+The YAML directory is a single subfolder name (1–64 letters,
 digits, underscores or hyphens, beginning with a letter or digit).
 
 Scheduling defaults to off. The first due copy runs at startup or within a
