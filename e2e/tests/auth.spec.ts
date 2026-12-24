@@ -379,8 +379,19 @@ test.describe.serial("authentication flow", () => {
       await page.getByRole("button", { name: "Refresh status" }).click();
       await expect(status).toContainText("Active");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "high-contrast");
-      await expect(page.locator(".settings-page")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-      expect(await status.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(240, 240, 240)");
+      const settings = page.locator(".settings-page");
+      await expect(settings).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(settings).toHaveCSS("padding-left", "12px");
+      await expect(status).toHaveCSS("background-color", "rgb(240, 240, 240)");
+      const custom = await page.addStyleTag({ content: `@layer user-custom {
+        .settings-page { background-color: rgb(235, 243, 250); padding: 5px }
+        .backup-status { background-color: rgb(255, 253, 245) }
+      }` });
+      await expect(settings).toHaveCSS("background-color", "rgb(235, 243, 250)");
+      await expect(settings).toHaveCSS("padding-left", "5px");
+      await expect(status).toHaveCSS("background-color", "rgb(255, 253, 245)");
+      await custom.evaluate(node => { node.parentNode?.removeChild(node); });
+      await expect(settings).toHaveCSS("padding-left", "12px");
     } finally {
       try {
         await writeFile(file, original);

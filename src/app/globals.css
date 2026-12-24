@@ -97,12 +97,12 @@
 }
 
 /* Shared widget UI opts into a layered reset so custom CSS can override it.
-   Settings fieldsets, password notices, empty states and add controls also own
+   Settings pages and fieldsets, password notices, empty states and add controls also own
    their spacing in layers; exempt them so the unlayered reset cannot erase it.
    Keep the existing reset precedence for widgets that have not migrated. */
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
-*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
+*:not(:where(.widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -1041,15 +1041,21 @@ button:not(:where(.widget-ui button)) {
 }
 
 /* === SETTINGS PAGE === */
-.settings-page {
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-/* High-contrast text needs a light surface behind the title, tabs and controls. */
-:where([data-theme="high-contrast"]) .settings-page {
-  background-color: var(--color-surface);
-  padding: .75rem;
+@layer settings-ui {
+  .settings-page, .settings-page::before, .settings-page::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  .settings-page {
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  /* High-contrast text needs a light surface behind the title, tabs and controls. */
+  [data-theme="high-contrast"] .settings-page {
+    background-color: var(--color-surface);
+    padding: .75rem;
+  }
 }
 
 .settings-page__title {
