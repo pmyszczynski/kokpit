@@ -24,6 +24,7 @@ export default async function SettingsPage() {
       <SettingsPanel
         config={config}
         showSessionManager={showSessionManager}
+        backupSchedule={showSessionManager ? snapshot.config.backups : undefined}
         initialRevision={configRevision(snapshot.source)}
       />
     </div>

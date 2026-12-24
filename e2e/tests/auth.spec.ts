@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { parse, stringify } from "yaml";
 import { generateSync } from "otplib";
 import { schemaV2Fixtures } from "../helpers/schema-v2";
@@ -42,7 +42,7 @@ async function checkSignedInWidget(
   page: Page, request: APIRequestContext, upstream: ReturnType<typeof createServer>, widgetType: string,
   fields: Record<string, string>, checkTile: () => Promise<void>,
 ) {
-  const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
+  const configPath = path.resolve("./e2e/.runtime/auth/settings.yaml");
   await goto(page, "/login");
   await page.getByPlaceholder("Username").fill(ADMIN.username);
   await page.getByPlaceholder("Password").fill(ADMIN.password);
@@ -211,6 +211,82 @@ test.describe.serial("authentication flow", () => {
     await expect(page.locator(".edit-bar")).toBeHidden();
   });
 
+  test("backups require a fresh session and password, export exact YAML and restore with a rollback copy", async ({ page, request }) => {
+    const endpoint = "/api/settings/backup";
+    const trusted = { "X-Kokpit-Request": "1" };
+    const exportData = { action: "export", password: ADMIN.password };
+    expect((await request.post(endpoint, { headers: trusted, data: exportData })).status()).toBe(401);
+
+    await goto(page, "/login");
+    await page.getByPlaceholder("Username").fill(ADMIN.username);
+    await page.getByPlaceholder("Password").fill(ADMIN.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL("/");
+    const api = page.request;
+    const revision = async () => (await api.get("/api/settings")).headers()["x-config-revision"];
+    const headers = { ...trusted, "If-Match": await revision() };
+    expect((await api.post(endpoint, { data: exportData })).status()).toBe(403);
+    expect((await api.post(endpoint, { headers: trusted, data: exportData })).status()).toBe(409);
+    expect((await api.post(endpoint, { headers, data: { ...exportData, password: "wrong" } })).status()).toBe(401);
+    const invalid = await api.post(endpoint, { headers,
+      data: { action: "import", confirm: true, source: "services: [sensitive", password: ADMIN.password } });
+    expect(invalid.status()).toBe(400);
+    expect(await invalid.text()).not.toContain("sensitive");
+
+    const configPath = path.resolve("./e2e/.runtime/auth/settings.yaml");
+    const original = await readFile(configPath, "utf8");
+    const directory = path.resolve("e2e/.runtime/auth-backups", parse(original).backups.directory);
+    async function checkCopy(kind: string) {
+      const files = (await readdir(directory)).filter(name => name.startsWith("kokpit-" + kind + "-"));
+      expect(files).toHaveLength(1);
+      expect(await readFile(path.join(directory, files[0]), "utf8")).toBe(original);
+    }
+    await checkCopy("scheduled");
+    await goto(page, "/settings");
+    await page.getByRole("button", { name: "Backups" }).click();
+    const card = page.locator(".backup-import");
+    expect(await card.evaluate(node => parseFloat(getComputedStyle(node).paddingLeft))).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 360, height: 780 });
+    expect(await card.evaluate(node => node.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const password = page.getByLabel("Current password", { exact: true });
+    await password.fill(ADMIN.password);
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export settings.yaml" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("settings.yaml");
+    expect(await readFile(await download.path(), "utf8")).toBe(original);
+    await password.fill(ADMIN.password);
+    await page.getByRole("button", { name: "Back up now" }).click();
+    await expect(page.getByText(/Backup saved as/)).toBeVisible();
+    await checkCopy("manual");
+
+    const other = { ...parse(original), auth: { enabled: false }, appearance: { theme: "oled" }, backups: { enabled: false } };
+    await page.getByLabel("Settings YAML file").setInputFiles({
+      name: "other.yaml", mimeType: "application/yaml", buffer: Buffer.from(stringify(other)),
+    });
+    await password.fill(ADMIN.password);
+    const restore = page.getByRole("button", { name: "Restore settings" });
+    await expect(restore).toBeDisabled();
+    await page.getByRole("checkbox", { name: /Replace the current dashboard/ }).check();
+    await restore.click();
+    await expect(page.getByText(/Settings restored/)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "oled");
+    await expect(page.getByText(/settings.yaml changed on disk/)).toHaveCount(0);
+    await checkCopy("before-import");
+    expect(parse(await readFile(configPath, "utf8"))).toMatchObject({
+      auth: parse(original).auth, backups: expect.objectContaining({ enabled: true }), appearance: { theme: "oled" },
+    });
+    expect((await api.post(endpoint, { headers, data: exportData })).status()).toBe(409);
+    await page.getByRole("button", { name: "Open dashboard" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "oled");
+    const rollback = await api.post(endpoint, { headers: { ...trusted, "If-Match": await revision() },
+      data: { action: "import", source: original, password: ADMIN.password, confirm: true } });
+    expect(rollback.status()).toBe(200);
+    expect(parse(await readFile(configPath, "utf8")).appearance.theme).toBe("dark");
+  });
+
   for (const { dataErrors, parityIOErrors, total } of [
     { dataErrors: 0, parityIOErrors: 0, total: 0 },
     { dataErrors: 2, parityIOErrors: 5, total: 7 },
@@ -322,7 +398,7 @@ test.describe.serial("authentication flow", () => {
   });
 
   test("an open public browser hides drafts during invalid YAML and loses them when authentication becomes required", async ({ page, request }) => {
-    const configPath = path.resolve("./e2e/fixtures/auth-settings.yaml");
+    const configPath = path.resolve("./e2e/.runtime/auth/settings.yaml");
     const original = await readFile(configPath, "utf8");
     try {
       const publicConfig = parse(original);

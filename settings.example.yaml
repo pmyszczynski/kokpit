@@ -12,6 +12,14 @@
 
 schema_version: 2
 
+# Optional private copies of settings.yaml, including credentials.
+# Use a dedicated KOKPIT_BACKUP_ROOT outside web-accessible paths.
+# backups:
+#   enabled: true
+#   directory: settings
+#   interval_hours: 24
+#   keep: 14
+
 # ─── Auth ────────────────────────────────────────────────────
 # When auth.enabled is true, the dashboard and protected APIs require a valid
 # session. Login, setup, password reset, and /api/health remain public.

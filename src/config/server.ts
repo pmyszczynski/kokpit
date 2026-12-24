@@ -11,6 +11,8 @@ export {
   observeConfigReadiness,
   getConfigSnapshotForWrite,
   writeConfigSnapshot,
+  backupSettings,
+  importSettings,
   loadConfig,
   writeConfig,
   getConfigPath,

@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getServerSecret, loadConfig, startDatabaseLifecycle, startConfigWatcher } = vi.hoisted(() => ({
+const { startBackupScheduler, getServerSecret, loadConfig, startDatabaseLifecycle, startConfigWatcher } = vi.hoisted(() => ({
   getServerSecret: vi.fn(),
+  startBackupScheduler: vi.fn(),
   loadConfig: vi.fn(),
   startDatabaseLifecycle: vi.fn(),
   startConfigWatcher: vi.fn(),
@@ -10,6 +11,7 @@ const { getServerSecret, loadConfig, startDatabaseLifecycle, startConfigWatcher 
 
 vi.mock("@/auth/serverSecret", () => ({ getServerSecret }));
 vi.mock("@/config/server", () => ({ loadConfig }));
+vi.mock("@/config/backupScheduler", () => ({ startBackupScheduler }));
 vi.mock("@/config/watcher", () => ({ startConfigWatcher }));
 vi.mock("@/auth/databaseLifecycle", () => ({ startDatabaseLifecycle }));
 
@@ -28,6 +30,7 @@ describe("Node runtime initialization", () => {
     expect(loadConfig).toHaveBeenCalledOnce();
     expect(startDatabaseLifecycle).toHaveBeenCalledExactlyOnceWith(loadConfig.mock.results[0].value);
     expect(startConfigWatcher).toHaveBeenCalledOnce();
+    expect(startBackupScheduler).toHaveBeenCalledOnce();
     expect(loadConfig.mock.invocationCallOrder[0]).toBeLessThan(startDatabaseLifecycle.mock.invocationCallOrder[0]);
     expect(startDatabaseLifecycle.mock.invocationCallOrder[0]).toBeLessThan(startConfigWatcher.mock.invocationCallOrder[0]);
   });
@@ -39,5 +42,6 @@ describe("Node runtime initialization", () => {
     expect(loadConfig).not.toHaveBeenCalled();
     expect(startDatabaseLifecycle).not.toHaveBeenCalled();
     expect(startConfigWatcher).not.toHaveBeenCalled();
+    expect(startBackupScheduler).not.toHaveBeenCalled();
   });
 });

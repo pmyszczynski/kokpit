@@ -14,12 +14,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "sh e2e/start-prod.sh",
+    command: "node e2e/prepare-auth-runtime.mjs && sh e2e/start-prod.sh",
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     env: {
       // Absolute paths so they survive the `cd` into the standalone dir.
       KOKPIT_DB_PATH: path.resolve("./e2e/fixtures/auth-test-users.db"),
-      KOKPIT_CONFIG_PATH: path.resolve("./e2e/fixtures/auth-settings.yaml"),
+      KOKPIT_CONFIG_PATH: path.resolve("./e2e/.runtime/auth/settings.yaml"),
+      KOKPIT_BACKUP_ROOT: path.resolve("./e2e/.runtime/auth-backups"),
       PORT: "3001",
       KOKPIT_INSECURE_COOKIE: "true",
       KOKPIT_SESSION_SECRET: "test-secret-32-chars-minimum-length-xx",

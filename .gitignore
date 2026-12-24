@@ -53,3 +53,6 @@ e2e/.runtime/
 
 # implementation plans (working documents, not shared)
 docs/plans/
+
+# Local configuration backups contain plaintext integration credentials.
+.kokpit-backups/

@@ -1313,3 +1313,41 @@ describe("SettingsPanel - bookmarks tab", () => {
     expect(body.bookmarks.map((b: { name: string }) => b.name)).toEqual(["Ops"]);
   });
 });
+
+describe("SettingsPanel - configuration restore", () => {
+  it("keeps a visible section when authentication is switched off while Backups is open", () => {
+    const config = makeConfig();
+    const { rerender } = render(<SettingsPanel config={config} showSessionManager />);
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    expect(screen.getByText("Configuration backups")).toBeInTheDocument();
+    rerender(<SettingsPanel config={config} showSessionManager={false} />);
+    expect(screen.queryByRole("button", { name: "Backups" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeVisible();
+  });
+
+  it("retires the pre-import editor and keeps the receipt when the new revision arrives", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ filename: "rollback.yaml" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<SettingsPanel config={makeConfig()} initialRevision="before" />);
+    fireEvent.click(screen.getByRole("button", { name: "Backups" }));
+    const restore = screen.getByRole("button", { name: "Restore settings" });
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "temporary" } });
+    const text = "schema_version: 2";
+    const file = { size: text.length, arrayBuffer: async () => new TextEncoder().encode(text).buffer };
+    fireEvent.change(screen.getByLabelText("Settings YAML file"), { target: { files: [file] } });
+    expect(restore).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Replace the current/ }));
+    fireEvent.click(restore);
+    expect(await screen.findByText("Settings restored")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/settings/backup", expect.objectContaining({
+      headers: expect.objectContaining({ "If-Match": "before" }),
+    }));
+    expect(refreshMock).toHaveBeenCalled();
+    rerender(<SettingsPanel config={makeConfig({ services: [] })} initialRevision="after" />);
+    expect(screen.getByText(/rollback.yaml/)).toBeInTheDocument();
+    expect(screen.queryByText(/changed on disk/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Current password")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
+    expect(pushMock).toHaveBeenCalledWith("/");
+  });
+});

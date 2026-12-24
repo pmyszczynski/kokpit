@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
   // Runtime state is mounted under /data in production. Never copy a
   // developer's local config, database, or session secret into the image.
   outputFileTracingExcludes: {
-    "/*": ["./settings.yaml", "./data/**/*", "./data/.session_secret"],
+    "/*": ["./settings.yaml", "./.kokpit-backups/**/*", "./data/**/*", "./data/.session_secret"],
   },
 };
 

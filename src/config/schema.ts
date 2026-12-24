@@ -175,9 +175,18 @@ export const BookmarkGroupsSchema = z
   .array(BookmarkGroupSchema)
   .superRefine(uniqueNamesRefinement("Bookmark group"));
 
+// One private directory below the operator's backup root, never a browser path.
+export const BackupSchema = z.strictObject({
+  enabled: z.boolean().default(false),
+  directory: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/).default("settings"),
+  interval_hours: z.number().int().min(1).max(8760).default(24),
+  keep: z.number().int().min(1).max(365).default(14),
+});
+
 export const KokpitConfigSchema = z
   .object({
     schema_version: z.literal(2),
+    backups: BackupSchema.optional(),
     auth: z
       .object({
         enabled: z.boolean().default(true),

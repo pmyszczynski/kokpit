@@ -11,3 +11,5 @@ data
 e2e
 settings.yaml*
 test-results
+
+**/.kokpit-backups

@@ -4,12 +4,14 @@ import path from "node:path";
 const projectRoot = process.cwd();
 const nextDir = path.join(projectRoot, ".next");
 const settingsPath = path.join(projectRoot, "settings.yaml");
-const dataDir = path.join(projectRoot, "data");
+const runtimeDirs = ["data", ".kokpit-backups"];
 
 function isRuntimeState(target) {
   if (target === settingsPath) return true;
-  const relativeToData = path.relative(dataDir, target);
-  return relativeToData === "" || (!relativeToData.startsWith("..") && !path.isAbsolute(relativeToData));
+  return runtimeDirs.some((dir) => {
+    const relative = path.relative(path.join(projectRoot, dir), target);
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  });
 }
 
 function traceFiles(directory) {
@@ -41,5 +43,5 @@ for (const tracePath of traceFiles(nextDir)) {
 const standaloneRoot = path.join(nextDir, "standalone");
 if (statSync(standaloneRoot, { throwIfNoEntry: false })?.isDirectory()) {
   rmSync(path.join(standaloneRoot, "settings.yaml"), { force: true });
-  rmSync(path.join(standaloneRoot, "data"), { recursive: true, force: true });
+  for (const dir of runtimeDirs) rmSync(path.join(standaloneRoot, dir), { recursive: true, force: true });
 }

@@ -22,6 +22,7 @@ import ServiceForm from "./ServiceForm";
 import GroupsTab from "./GroupsTab";
 import BookmarksTab from "./BookmarksTab";
 import BookmarkGroupForm from "./BookmarkGroupForm";
+import BackupPanel from "./BackupPanel";
 import SessionManager from "./SessionManager";
 import {
   persistLegacyServices,
@@ -84,16 +85,21 @@ export default function SettingsPanel({
   config,
   showSessionManager = config.auth.enabled,
   initialRevision = "",
+  backupSchedule,
 }: {
   config: ClientSafeSettings;
   showSessionManager?: boolean;
   initialRevision?: string;
+  backupSchedule?: KokpitConfig["backups"];
 }) {
   const router = useRouter();
   const unsaved = useUnsavedChanges();
   const sync = useConfigurationSync();
   const [, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<Tab>("appearance");
+  const [selectedTab, setActiveTab] = useState<Tab | "backups">("appearance");
+  const activeTab = selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [rollbackFile, setRollbackFile] = useState<string>();
 
   // Appearance
   const [theme, setTheme] = useState(config.appearance.theme);
@@ -1041,6 +1047,26 @@ export default function SettingsPanel({
     setEditingIndex(null);
   }
 
+  // A restore replaces every section at once. Retire the old editor and its
+  // revision before the observer sees the new file. Neither action reuses an
+  // editable draft from before the restore.
+  if (rollbackFile && showSessionManager) {
+    return (
+      <section className="settings-section backup-panel">
+        <div className="backup-result" role="status">
+          <h2 className="settings-section__title">Settings restored</h2>
+          <p>Previous settings saved as {rollbackFile}</p>
+          <button type="button" className="settings-save-btn" onClick={() => router.push("/")}>
+            Open dashboard
+          </button>
+          <button type="button" className="settings-btn" onClick={() => window.location.reload()}>
+            Reload settings
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="settings-panel">
       {recovery.recovered && <p className="settings-hint" role="status">Recovered unsaved settings from this tab. Review before saving; credentials and URL query/fragment values need re-entry. Some CSS edits may need re-entry.</p>}
@@ -1058,12 +1084,12 @@ export default function SettingsPanel({
         </div>
       )}
       <nav className="settings-tabs" aria-label="Settings sections">
-        {(["appearance", "layout", "groups", "services", "bookmarks", "auth"] as Tab[]).map((tab) => (
+        {(["appearance", "layout", "groups", "services", "bookmarks", "auth", ...(showSessionManager ? ["backups"] : [])] as (Tab | "backups")[]).map((tab) => (
           <button
             key={tab}
             className={`settings-tab${activeTab === tab ? " settings-tab--active" : ""}`}
             onClick={() => setActiveTab(tab)}
-            disabled={servicesWritePending}
+            disabled={servicesWritePending || backupBusy}
           >
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
@@ -1071,6 +1097,15 @@ export default function SettingsPanel({
       </nav>
 
       <div className="settings-content">
+        {activeTab === "backups" && showSessionManager && (
+          <BackupPanel revision={revisionRef.current} schedule={backupSchedule}
+            blocked={draftBlocked || localWork || Boolean(unsaved?.dirty)}
+            busy={backupBusy} onBusy={setBackupBusy}
+            onRestore={(file) => {
+              setRollbackFile(file);
+              router.refresh();
+            }} />
+        )}
         {/* APPEARANCE */}
         {activeTab === "appearance" && (
           <section className="settings-section">
