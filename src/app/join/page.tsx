@@ -22,7 +22,7 @@ export default function Join() {
       {result ? <>
         <p>Account created for <strong>{result.username}</strong>. Save your recovery code privately. It is shown only once.</p>
         <code>{result.recoveryCode}</code>
-        <label className="account-row"><input type="checkbox" checked={saved}
+        <label className="account-actions"><input type="checkbox" checked={saved}
           onChange={event => acknowledge(event.target.checked)} />I’ve saved my recovery code</label>
         {saved ? <a className="settings-save-btn" href="/login">Sign in</a>
           : <button className="settings-save-btn" disabled>Sign in</button>}

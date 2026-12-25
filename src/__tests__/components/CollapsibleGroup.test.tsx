@@ -8,15 +8,18 @@ import CollapsibleGroup, {
 
 const storageKey = (name: string) => GROUP_COLLAPSE_STORAGE_PREFIX + name;
 
-it("copies the legacy Home value once into the signed-in preference", () => {
-  window.localStorage.setItem(storageKey("Media"),"true");
+it.each([
+  ["home", storageKey("Media")],
+  ["media", 'kokpit.group-collapsed.v2:[null,"media"]:Media'],
+])("copies the legacy %s value once into the signed-in preference", (pageId, key) => {
+  window.localStorage.setItem(key,"true");
   const section = <GroupOwner.Provider value="one">
-    <CollapsibleGroup name="Media" pageId="home">Tiles</CollapsibleGroup>
+    <CollapsibleGroup name="Media" pageId={pageId}>Tiles</CollapsibleGroup>
   </GroupOwner.Provider>;
   const view = render(section);
   expect(screen.getByRole("button",{name:"Media"})).toHaveAttribute("aria-expanded","false");
   view.unmount();
-  window.localStorage.removeItem(storageKey("Media"));
+  window.localStorage.removeItem(key);
   render(section);
   expect(screen.getByRole("button",{name:"Media"})).toHaveAttribute("aria-expanded","false");
   window.localStorage.clear();

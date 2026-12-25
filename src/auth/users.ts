@@ -132,6 +132,16 @@ export function setRecoveryCodeHash(userId: string, hash: string): void {
     .run(hash, userId);
 }
 
+/** Issue only if the originally authorized proof and session are still current.
+ * SQLite IS also matches the first issuance, when no hash exists yet. */
+export function replaceRecoveryCode(user: User, sessionId: string, hash: string): boolean {
+  return getDb().prepare(`UPDATE users SET recovery_code_hash = ?
+    WHERE id = ? AND blocked = 0 AND session_version = ? AND recovery_code_hash IS ?
+      AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.id = ?
+        AND (s.idle_timeout_hours = 0 OR s.last_seen_at + s.idle_timeout_hours * 3600000 > ?))`)
+    .run(hash, user.id, user.sessionVersion, user.recoveryCodeHash, sessionId, Date.now()).changes === 1;
+}
+
 export function clearRecoveryCodeHash(userId: string): void {
   getDb()
     .prepare("UPDATE users SET recovery_code_hash = NULL WHERE id = ?")

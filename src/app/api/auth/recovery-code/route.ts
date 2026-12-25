@@ -5,10 +5,10 @@ import {
   SESSION_COOKIE_NAME,
   generateRecoveryCode,
   hashRecoveryCode,
-  setRecoveryCodeHash,
   verifySessionPassword,
   getAuthSession,
 } from "@/auth";
+import { replaceRecoveryCode } from "@/auth/users";
 import { isTrustedMutation } from "@/auth/requestGuard";
 
 async function getSessionToken() {
@@ -22,7 +22,8 @@ export async function POST(req: Request) {
   }
 
   const token = await getSessionToken();
-  if (!(await getAuthSession(token))) {
+  const original = await getAuthSession(token);
+  if (!original) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -45,7 +46,10 @@ export async function POST(req: Request) {
       current.user.sessionVersion !== verified.auth.user.sessionVersion) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  setRecoveryCodeHash(current.user.id, recoveryHash);
+  if (!replaceRecoveryCode(original.user, original.session.id, recoveryHash)) {
+    return NextResponse.json({ error: "Recovery details changed. Refresh your account before trying again." },
+      { status: 409 });
+  }
 
   return NextResponse.json({ recoveryCode });
 }

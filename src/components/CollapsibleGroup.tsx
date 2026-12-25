@@ -5,12 +5,14 @@ import { createContext, useContext, useEffect, useState } from "react";
 export const GROUP_COLLAPSE_STORAGE_PREFIX = "kokpit.group-collapsed:";
 export const GroupOwner = createContext<string | undefined>(undefined);
 
-// Keep legacy Home keys. A separate namespace prevents collisions with
-// arbitrary Home group names, even those containing separators.
-export function useGroupKeyPrefix(pageId = "home") {
-  const owner = useContext(GroupOwner);
+// Keep legacy Home keys. Other pages and accounts have a separate namespace.
+function groupKeyPrefix(pageId = "home", owner?: string) {
   return !owner && pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
     : "kokpit.group-collapsed.v2:" + JSON.stringify([owner, pageId]) + ":";
+}
+
+export function useGroupKeyPrefix(pageId?: string) {
+  return groupKeyPrefix(pageId, useContext(GroupOwner));
 }
 
 /**
@@ -100,8 +102,9 @@ export default function CollapsibleGroup({
   useEffect(() => {
     try {
       let stored = window.localStorage.getItem(storageName);
-      if (stored === null && (!pageId || pageId === "home") && storageName !== GROUP_COLLAPSE_STORAGE_PREFIX + name) {
-        const previous = window.localStorage.getItem(GROUP_COLLAPSE_STORAGE_PREFIX + name);
+      const legacy = groupKeyPrefix(pageId) + name;
+      if (stored === null && storageName !== legacy) {
+        const previous = window.localStorage.getItem(legacy);
         if (previous === "true" || previous === "false") {
           stored = previous;
           window.localStorage.setItem(storageName, previous);

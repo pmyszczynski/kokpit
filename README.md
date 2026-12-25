@@ -561,7 +561,9 @@ Use HTTPS. Keep the SQLite database and its backups private.
    the one-time recovery code, confirm that it is stored safely and sign
    in with the assigned username.
 4. Use **Account → Security** to enroll in two-factor authentication,
-   replace a recovery code or revoke a personal device.
+   replace a recovery code or revoke a personal device. Only the newest
+   code works. If two devices replace the code at once, keep the code
+   shown on the successful device.
 
 ### Manage access
 

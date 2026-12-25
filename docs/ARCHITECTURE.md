@@ -145,7 +145,9 @@ layout and account security. Disabling authentication makes the editor public.
 
 New recovery codes use salted bcrypt over normalized random values. Existing
 SHA-256 digests are accepted once on reset. Validation checks the block state
-again inside the credential update transaction.
+again inside the credential update transaction. Concurrent recovery code
+rotations compare the initial hash and live session in the same SQL update.
+A stale request receives HTTP 409 without a code.
 
 Authentication defaults to enabled even for partial `auth` configuration. Initial
 account creation requires the same-origin mutation header and JSON content type.
