@@ -841,9 +841,9 @@ export default function SettingsPanel({
     () =>
       resolveGroupOrder({
         layout: config.layout,
-        service_tiles: projectedTiles.serviceTiles,
+        service_tiles: projectedTiles.serviceTiles.filter(t => !t.page || t.page === "home"),
         groups,
-        bookmarks: projectedCascade.bookmarks,
+        bookmarks: projectedCascade.bookmarks.filter(b => !b.page || b.page === "home"),
       })
         .filter((g) => g.name !== null && !g.declared)
         .map((g) => g.name as string),
@@ -1017,7 +1017,7 @@ export default function SettingsPanel({
     if (configurationMutationBlocked()) return false;
     const next = [...bookmarks];
     if (editingBookmarkIndex !== null) {
-      next[editingBookmarkIndex] = bookmark;
+      next[editingBookmarkIndex] = { ...bookmark, page: bookmarks[editingBookmarkIndex].page };
     } else {
       next.push(bookmark);
     }

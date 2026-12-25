@@ -194,3 +194,9 @@ service_tiles: []
 #         url: https://grafana.com/docs
 #         abbr: GD                # 2-letter fallback when there is no icon
 #         description: Panels & alerting reference # shown in list style only
+
+# Dashboard pages. Omit for a single Home page. Set page: media on a tile
+# or bookmark group to move it. Keep top-level groups for the home page.
+# pages:
+#   - { id: home, name: Home }
+#   - { id: media, name: Media, icon: "🎬", default: true, groups: [{ name: Watch }] }

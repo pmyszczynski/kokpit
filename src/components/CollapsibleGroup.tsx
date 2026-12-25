@@ -49,6 +49,7 @@ export interface GroupDragHandle {
 export interface CollapsibleGroupProps {
   /** Group display name — also namespaces the localStorage key. */
   name: string;
+  pageId?: string;
   /**
    * Default collapse state from YAML (`groups[].collapsed`). Only used when
    * no per-device preference is stored yet.
@@ -82,31 +83,34 @@ export interface CollapsibleGroupProps {
  */
 export default function CollapsibleGroup({
   name,
+  pageId,
   defaultCollapsed = false,
   drag,
   headerActions,
   children,
 }: CollapsibleGroupProps) {
+  const storageName = pageId && pageId !== "home" ? pageId + ":" + name : name;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(
-        GROUP_COLLAPSE_STORAGE_PREFIX + name
+        GROUP_COLLAPSE_STORAGE_PREFIX + storageName
       );
       if (stored === "true") setCollapsed(true);
       else if (stored === "false") setCollapsed(false);
+      else setCollapsed(defaultCollapsed);
     } catch {
       // Storage unavailable (private mode, etc.) — keep the YAML default.
     }
-  }, [name]);
+  }, [storageName, defaultCollapsed]);
 
   const toggle = () => {
     setCollapsed((prev) => {
       const next = !prev;
       try {
         window.localStorage.setItem(
-          GROUP_COLLAPSE_STORAGE_PREFIX + name,
+          GROUP_COLLAPSE_STORAGE_PREFIX + storageName,
           String(next)
         );
       } catch {

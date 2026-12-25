@@ -121,14 +121,15 @@ export function duplicateService(services: Service[], name: string): Service[] {
  */
 export function duplicateBookmark(
   bookmarks: BookmarkGroup[],
-  name: string
+  name: string,
+  allBookmarks = bookmarks
 ): BookmarkGroup[] {
   const idx = indexByName(bookmarks, name);
   if (idx === -1) return bookmarks;
   const original = bookmarks[idx];
   const clone: BookmarkGroup = {
     ...original,
-    name: uniqueCopyName(original.name, bookmarks.map((b) => b.name)),
+    name: uniqueCopyName(original.name, allBookmarks.map((b) => b.name)),
     ...(original.placement ? { placement: { ...original.placement } } : {}),
     links: original.links.map((l) => ({ ...l })),
   };

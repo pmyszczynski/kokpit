@@ -413,6 +413,7 @@ export function persistLegacyServices(
             : exactDefaultFootprint;
       const persistedTile = {
         id: primaryTile?.id ?? input.tileId ?? generateUuid(),
+        ...(primaryTile?.page ? { page: primaryTile.page } : {}),
         service_id: id,
         footprint,
         ...((hasInputGroup ? input.group : primaryTile?.group)

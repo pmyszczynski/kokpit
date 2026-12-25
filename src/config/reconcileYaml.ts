@@ -72,9 +72,9 @@ function bookmarkMatches(before: unknown[], after: unknown[]): Array<number | un
 
 function sequenceMatches(path: Path, before: unknown[], after: unknown[]): Array<number | undefined> {
   let identity: ((value: unknown) => unknown) | undefined;
-  if (path.length === 1 && ["services", "service_tiles"].includes(String(path[0]))) {
+  if (path.length === 1 && ["services", "service_tiles", "pages"].includes(String(path[0]))) {
     identity = (value) => record(value) && typeof value.id === "string" ? value.id : undefined;
-  } else if (path.length === 1 && ["groups", "bookmarks"].includes(String(path[0]))) {
+  } else if ((path.length === 1 && ["groups", "bookmarks"].includes(String(path[0]))) || (path.length === 3 && path[0] === "pages" && path[2] === "groups")) {
     identity = namedIdentity;
   } else if (path.length === 3 && path[0] === "bookmarks" && path[2] === "links") {
     return bookmarkMatches(before, after);

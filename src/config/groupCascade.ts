@@ -57,6 +57,7 @@ export function applyGroupCascades(
 
     bm = bm.map((b) => {
       if (
+        (b.page && b.page !== "home") ||
         !b.placement?.group ||
         serviceNameUniquenessKey(b.placement.group) !== key
       )
@@ -85,7 +86,7 @@ export function applyServiceTileGroupCascades(
   for (const op of ops) {
     const key = serviceNameUniquenessKey(op.type === "rename" ? op.from : op.name);
     serviceTiles = serviceTiles.map((tile) => {
-      if (!tile.group || serviceNameUniquenessKey(tile.group) !== key) return tile;
+      if ((tile.page && tile.page !== "home") || !tile.group || serviceNameUniquenessKey(tile.group) !== key) return tile;
       serviceTilesChanged = true;
       if (op.type === "rename") return { ...tile, group: op.to };
       const { group: _group, ...rest } = tile;

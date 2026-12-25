@@ -9,7 +9,8 @@ let mockState: { active: boolean; draft: KokpitConfig | null } = {
   draft: null,
 };
 
-vi.mock("@/components/edit/EditModeProvider", () => ({
+vi.mock("@/components/edit/EditModeProvider", async (original) => ({
+  ...await original<typeof import("@/components/edit/EditModeProvider")>(),
   useEditMode: () => mockState,
 }));
 
@@ -58,6 +59,7 @@ describe("DashboardSurface", () => {
     });
     // Server children are swapped out for the draft-bound grid.
     expect(screen.queryByTestId("server-grid")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name: "+ New page"})).toBeInTheDocument();
     expect(screen.getByText("DraftPlex")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Media" })).toBeInTheDocument();
   });

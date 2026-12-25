@@ -20,6 +20,7 @@ export type ClientSafeSettings = Pick<
   | "auth"
   | "appearance"
   | "layout"
+  | "pages"
   | "groups"
   | "bookmarks"
 > & { services: ClientSafeService[]; service_tiles: ServiceTile[] };

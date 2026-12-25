@@ -637,6 +637,48 @@ Large deployments can edit YAML directly when a complete settings payload exceed
 the API limit. A validated 1,000-service/1,000-tile dashboard with 256 KiB custom
 CSS and representative configs for all registered widgets fit the selected limits.
 
+## Dashboard pages
+
+Use the pencil on the dashboard and select **+ New page**. Give the page a
+name and an optional emoji or short text icon. Choose a tab to edit that
+page. Drag tabs or use **Manage pages** and the left/right arrows. On a
+narrow screen, scroll the tab strip sideways.
+
+- **Edit page** changes the label and icon without changing the address.
+  **Set as start page** selects what opens at `/`. Copy a tab link to share
+  its stable `/?page=media` address. Unknown IDs open the start page.
+- **Move tiles** transfers a service tile or bookmark group with its group
+  name and size. To create a group, assign that group on a tile and use
+  the group menu to declare it. Each page orders its groups independently.
+  Settings → Groups configures the base page. Items added via Settings
+  start there. Bookmark group names must be unique across pages.
+- **Duplicate page** creates independent placements and copies bookmarks.
+  The service catalog, names and connections are shared. A protected,
+  unregistered widget configuration can be moved but cannot be cloned.
+- **Delete page** removes its placements and bookmarks after confirmation.
+  The original Home page can be renamed and reordered. It stays as the
+  base for existing configurations and unassigned tiles.
+- **Save & exit** commits all pages together. **Discard** cancels the draft.
+  Page tabs organize a shared dashboard and provide no access isolation.
+
+Existing dashboards load as Home without rewriting the file. Configure up to
+64 pages in display order. Keep the ID `home` for the base page. For other IDs
+use 1–64 lowercase letters, digits, hyphens or underscores, starting with a
+letter or digit. Specify at most one default. Add `page: media` to an existing
+`service_tiles` or `bookmarks` entry to place it on the example page.
+
+```yaml
+pages:
+  - { id: home, name: Home }
+  - id: media
+    name: Media
+    icon: "🎬"
+    default: true
+    ungrouped: first
+    groups:
+      - { name: Watch, collapsed: false }
+```
+
 ## Edit Mode
 
 An empty dashboard shows a welcome card. When editing is allowed and no services

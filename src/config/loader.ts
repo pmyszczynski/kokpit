@@ -967,6 +967,7 @@ export function writeConfigSnapshot(
   if (updates.service_tiles) {
     fixedGridUpdates.service_tiles = migrateFixedGridConfig({
       schema_version: 2,
+      pages: updates.pages ?? configCache().config?.pages,
       services: updates.services ?? getConfig().services,
       service_tiles: updates.service_tiles,
     }).service_tiles;
