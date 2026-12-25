@@ -77,7 +77,7 @@ import { projectLegacyServices } from "./serviceFormProjection";
 import { getWidget, getWidgetSizeHints } from "@/widgets";
 import { resolveTileWidget } from "@/widgets/tileWidget";
 import BookmarkTile from "../BookmarkTile";
-import CollapsibleGroup, { migrateGroupCollapseKey } from "../CollapsibleGroup";
+import CollapsibleGroup, { groupKeyPrefix, migrateGroupCollapseKey } from "../CollapsibleGroup";
 import ServiceTile from "../ServiceTile";
 import ServiceForm from "../ServiceForm";
 import BookmarkGroupForm from "../BookmarkGroupForm";
@@ -290,11 +290,13 @@ function AddTileButton({
 function SortableGroupSection({
   name,
   collapsed,
+  pageId,
   headerActions,
   children,
 }: {
   name: string;
   collapsed?: boolean;
+  pageId?: string;
   headerActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -312,7 +314,7 @@ function SortableGroupSection({
   });
   return (
     <CollapsibleGroup
-      name={name}
+      name={name} pageId={pageId}
       defaultCollapsed={collapsed}
       headerActions={headerActions}
       drag={{
@@ -378,8 +380,11 @@ type ActiveDialog =
   | null;
 
 export default function EditableServiceGrid({
-  config,
+  config, pageId = "home", allBookmarks, allTiles,
 }: {
+  allBookmarks?: BookmarkGroup[];
+  allTiles?: KokpitConfig["service_tiles"];
+  pageId?: string;
   config: KokpitConfig;
 }) {
   const {
@@ -529,8 +534,8 @@ export default function EditableServiceGrid({
   );
 
   const handleBookmarkDuplicate = useCallback(
-    (name: string) => setBookmarks(duplicateBookmark(bookmarks, name)),
-    [bookmarks, setBookmarks]
+    (name: string) => setBookmarks(duplicateBookmark(bookmarks, name, allBookmarks)),
+    [bookmarks, setBookmarks, allBookmarks]
   );
 
   const handleBookmarkRemove = useCallback(
@@ -556,10 +561,10 @@ export default function EditableServiceGrid({
         newName
       );
       if (Object.keys(patch).length > 0) updateDraft(patch);
-      migrateGroupCollapseKey(oldName, newName);
+      migrateGroupCollapseKey(oldName, newName, groupKeyPrefix(pageId));
       return true;
     },
-    [declaredGroups, config.service_tiles, bookmarks, updateDraft]
+    [declaredGroups, config.service_tiles, bookmarks, updateDraft, pageId]
   );
 
   const handleGroupDelete = useCallback(
@@ -908,7 +913,7 @@ export default function EditableServiceGrid({
           if (declared) {
             return (
               <SortableGroupSection
-                key={section.name}
+                key={section.name} pageId={pageId}
                 name={section.name}
                 collapsed={section.collapsed}
                 headerActions={kebab}
@@ -919,7 +924,7 @@ export default function EditableServiceGrid({
           }
           return (
             <CollapsibleGroup
-              key={section.name}
+              key={section.name} pageId={pageId}
               name={section.name}
               defaultCollapsed={section.collapsed}
               headerActions={kebab}
@@ -930,7 +935,7 @@ export default function EditableServiceGrid({
         })}
 
         {layout.looseBookmarks.length > 0 && (
-          <CollapsibleGroup name="Bookmarks">
+          <CollapsibleGroup name="Bookmarks" pageId={pageId}>
             <DroppableTileGrid
               containerId={BOOKMARKS_CONTAINER_ID}
               itemIds={sectionItemIds([], layout.looseBookmarks)}
@@ -1003,8 +1008,8 @@ export default function EditableServiceGrid({
           baselineRevision={baseRevision}
           existingGroups={knownGroupNames}
           focusWidget={dialog.focusWidget}
-          siblingIntegrationTypes={services
-            .filter((candidate) => candidate.id === service.id && candidate.tileId !== service.tileId)
+          siblingIntegrationTypes={(allTiles ?? config.service_tiles)
+            .filter((candidate) => candidate.service_id === service.id && candidate.id !== service.tileId)
             .flatMap((candidate) => candidate.widget ? [widgetIntegrationRequirement(candidate.widget.type)] : [])
             .filter((type): type is string => type !== null)}
           onSave={(updated) => {
@@ -1043,7 +1048,7 @@ export default function EditableServiceGrid({
           draftScope="dashboard"
           baselineRevision={baseRevision}
           knownGroups={knownGroupNames}
-          takenNames={bookmarks
+          takenNames={(allBookmarks ?? bookmarks)
             .filter((b) => !keyEq(b.name, dialog.name))
             .map((b) => b.name)}
           onSave={(updated) => {
@@ -1062,7 +1067,7 @@ export default function EditableServiceGrid({
           draftScope="dashboard"
           baselineRevision={baseRevision}
           knownGroups={knownGroupNames}
-          takenNames={bookmarks.map((b) => b.name)}
+          takenNames={(allBookmarks ?? bookmarks).map((b) => b.name)}
           initialGroup={dialog.group ?? undefined}
           onSave={(created) => {
             handleBookmarkAddSave(created);

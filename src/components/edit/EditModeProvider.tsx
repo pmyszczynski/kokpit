@@ -42,6 +42,7 @@ export type EditModeStatus =
 export const EDITABLE_KEYS = [
   "services",
   "service_tiles",
+  "pages",
   "groups",
   "bookmarks",
   "appearance",
@@ -232,7 +233,7 @@ export interface EditModeContextValue extends EditModeState {
   clearPendingTileAdd: () => void;
 }
 
-const EditModeContext = createContext<EditModeContextValue | null>(null);
+export const EditModeContext = createContext<EditModeContextValue | null>(null);
 
 function readRevision(res: Response): string | null {
   return res.headers.get(CONFIG_REVISION_HEADER);

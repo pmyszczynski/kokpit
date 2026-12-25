@@ -7,6 +7,14 @@ import CollapsibleGroup, {
 
 const storageKey = (name: string) => GROUP_COLLAPSE_STORAGE_PREFIX + name;
 
+it("keeps a colon in a Home group distinct from another page", () => {
+  const view = render(<CollapsibleGroup name="foo:bar">Home</CollapsibleGroup>);
+  fireEvent.click(screen.getByRole("button",{name:"foo:bar"}));
+  view.rerender(<CollapsibleGroup pageId="foo" name="bar">Work</CollapsibleGroup>);
+  expect(screen.getByRole("button",{name:"bar"})).toHaveAttribute("aria-expanded","true");
+  window.localStorage.clear();
+});
+
 describe("migrateGroupCollapseKey", () => {
   afterEach(() => window.localStorage.clear());
 

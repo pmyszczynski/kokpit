@@ -218,3 +218,16 @@ publish workflow, which publishes and verifies the expected GHCR manifests.
 
 See [TESTING.md](TESTING.md) for local validation and visual-baseline guidance,
 and [DOCKER_RELEASES.md](DOCKER_RELEASES.md) for the release procedure.
+
+## Dashboard page boundaries
+
+Schema v2 accepts optional ordered `pages`. Root groups, layout and unassigned
+placements belong to the stable home ID. Other pages scope group declarations
+and ungrouped ordering. The catalog and tile UUID namespace are global.
+`config/pages.ts` projects one page for the existing grid. ServiceGrid resolves
+the requested ID against the authorized snapshot before rendering. Only the
+active page mounts data pollers. PageEditor merges scoped edits back into one
+revision-checked draft. Preserve sibling placements on every mutation and
+validate references on the complete candidate. Duplicates reuse service IDs,
+generate fresh tile UUIDs and reject opaque tile references. Settings edits
+retain page ownership. Declarative page data travels with configuration backups.

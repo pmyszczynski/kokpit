@@ -18,6 +18,7 @@ import {
   BackgroundSchema,
   BookmarkGroupsSchema,
   GroupsSchema,
+  PagesSchema,
   ServiceSchema,
   ServiceTileSchema,
   KokpitConfigSchema,
@@ -57,6 +58,7 @@ const PatchBodySchema = z.object({
   auth_password: z.string().optional(),
   services: z.array(ServiceSchema).optional(),
   service_tiles: z.array(ServiceTileSchema).optional(),
+  pages: PagesSchema.optional(),
   groups: GroupsSchema.optional(),
   bookmarks: BookmarkGroupsSchema.optional(),
 });
@@ -136,6 +138,7 @@ export async function PATCH(request: NextRequest) {
     updates.services = result.data.services;
   if (result.data.service_tiles !== undefined)
     updates.service_tiles = result.data.service_tiles;
+  if (result.data.pages) updates.pages = result.data.pages;
   if (result.data.groups !== undefined) updates.groups = result.data.groups;
   if (result.data.bookmarks !== undefined)
     updates.bookmarks = result.data.bookmarks;

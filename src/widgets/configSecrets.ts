@@ -174,6 +174,7 @@ export function toClientSafeSettings(config: KokpitConfig): ClientSafeSettings {
     layout: {
       ungrouped: config.layout.ungrouped,
     },
+    pages: config.pages,
     groups: config.groups?.map((group) => ({ ...group })),
     bookmarks: config.bookmarks?.map((group) => ({
       ...group,
@@ -182,6 +183,7 @@ export function toClientSafeSettings(config: KokpitConfig): ClientSafeSettings {
     })),
     service_tiles: (config.service_tiles ?? []).map((tile) => ({
       id: tile.id,
+      page: tile.page,
       service_id: tile.service_id,
       group: tile.group,
       size: tile.size,

@@ -159,7 +159,7 @@ are reassessed separately and are not part of this work.
   - [x] Calendar widget: read-only CalDAV collections and public Google Calendar via API key, shared Agenda 3×4 / Detailed 6×4, per-tile time zone and event window
   - [x] [Kopia local snapshots](../README.md#kopia-local-snapshots) — per-source coverage, freshness and incomplete snapshots via Prometheus-compatible metrics (v0.36.0)
   - [x] Hermes AI agent: read-only health, API-run count, scheduled jobs and recent sessions; Default 3x4 / Wide 6x3
-  - [x] Search widget: configurable HTTP(S) GET engine, shared native form at 6×2, query parameter and tab behavior, direct browser submission
+  - [x] Search widget: configurable HTTP(S) GET engine, shared native form at 6×2 and 3×2, query parameter and tab behavior, direct browser submission
 
 - [x] `P1` **Docker widget** *(re-scoped from "Docker auto-discovery")*
   - Widget listing active (running, paused, restarting) containers via the Docker socket (state, name, image, uptime) with a running/total summary
@@ -220,7 +220,8 @@ are reassessed separately and are not part of this work.
   - [x] All colors as CSS variables, overridable via `appearance.custom_css`
   - [ ] Theme schema documented so community themes are possible
 
-- [ ] `P2` **Multiple dashboard pages / tabs**
+- [x] `P2` **[Multiple dashboard pages / tabs](../README.md#dashboard-pages)** (v0.39.0)
+  - Staged page management, duplication, tile transfers, draggable tabs, keyboard controls, direct links and default page. Existing layouts appear under Home.
   - Named pages (e.g. Home, Media, Monitoring, Network)
   - Tab or sidebar navigation between pages
   - Per-page layout stored in `settings.yaml`

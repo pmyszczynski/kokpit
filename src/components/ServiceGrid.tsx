@@ -20,6 +20,8 @@ import { getWidgetSizeHints } from "@/widgets";
 import { resolveTileWidget } from "@/widgets/tileWidget";
 import BookmarkTile from "./BookmarkTile";
 import CollapsibleGroup from "./CollapsibleGroup";
+import { pagesOf, pageSlice, selectPage } from "@/config/pages";
+import Link from "./unsaved/GuardedLink";
 import ServiceTile from "./ServiceTile";
 import EmptyDashboard from "./EmptyDashboard";
 
@@ -82,17 +84,27 @@ function TileGrid({
   );
 }
 
-export default async function ServiceGrid() {
+export default async function ServiceGrid({ requested }: {requested?: string} = {}) {
   const access = await getAuthorizedRenderSnapshot();
   if (access.state === "denied") redirect("/login");
   if (access.state !== "allowed") {
     return <ConfigurationSnapshotBoundary revision={null}>{null}</ConfigurationSnapshotBoundary>;
   }
   const { snapshot } = access;
-  return <ConfigurationSnapshotBoundary revision={configRevision(snapshot.source)}>{renderGrid(snapshot.config)}</ConfigurationSnapshotBoundary>;
+  const pages = pagesOf(snapshot.config);
+  const page = selectPage(pages, requested);
+  return <ConfigurationSnapshotBoundary revision={configRevision(snapshot.source)}>
+    {pages.length > 1 && <nav aria-label="Dashboard pages" className="page-tabs">
+      {pages.map(p => <Link key={p.id} href={`/?page=${p.id}`} prefetch={false}
+        aria-current={page.id === p.id ? "page" : undefined}>
+        <span aria-hidden="true">{p.icon}</span>{p.name}
+      </Link>)}
+    </nav>}
+    {renderGrid(pageSlice(snapshot.config, page), page.id)}
+  </ConfigurationSnapshotBoundary>;
 }
 
-function renderGrid(config: import("@/config/schema").KokpitConfig) {
+function renderGrid(config: import("@/config/schema").KokpitConfig, pageId: string) {
   const serviceTiles = config.service_tiles ?? config.services.map((service, index) => ({
     id: service.id ?? `legacy-tile-${index}`,
     service_id: service.id ?? `legacy-service-${index}`,
@@ -174,7 +186,7 @@ function renderGrid(config: import("@/config/schema").KokpitConfig) {
 
         return (
           <CollapsibleGroup
-            key={section.name}
+            key={pageId + section.name} pageId={pageId}
             name={section.name}
             defaultCollapsed={section.collapsed}
           >
@@ -189,7 +201,7 @@ function renderGrid(config: import("@/config/schema").KokpitConfig) {
         // Bookmarks without placement.group land in an implicit "Bookmarks"
         // section, always last — after the ungrouped section regardless of
         // layout.ungrouped.
-        <CollapsibleGroup name="Bookmarks">
+        <CollapsibleGroup name="Bookmarks" pageId={pageId}>
           <TileGrid>{looseBookmarks.map(renderBookmarkTile)}</TileGrid>
         </CollapsibleGroup>
       )}

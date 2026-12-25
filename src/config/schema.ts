@@ -49,7 +49,9 @@ export const TileFootprintSchema = z.object({
   rowSpan: z.number().int().positive(),
 });
 
+const PageId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
 export const ServiceTileSchema = z.object({
+  page: PageId.optional(),
   id: z.uuid(),
   service_id: z.uuid(),
   group: z.string().optional(),
@@ -95,6 +97,7 @@ export const BookmarkLinkSchema = z.object({
 });
 
 export const BookmarkGroupSchema = z.object({
+  page: PageId.optional(),
   name: z.string(),
   /** CSS color used for the group header + link markers. */
   accent: z.string().min(1).optional(),
@@ -183,10 +186,29 @@ export const BackupSchema = z.strictObject({
   keep: z.number().int().min(1).max(365).default(14),
 });
 
+export const PagesSchema = z.array(z.strictObject({
+  id: PageId,
+  name: z.string().trim().min(1).max(64),
+  icon: z.string().trim().max(16).optional(),
+  default: z.boolean().optional(),
+  groups: GroupsSchema.optional(),
+  ungrouped: z.enum(["first", "last"]).optional(),
+})).min(1).max(64).superRefine((pages, ctx) => {
+  const base = pages.find(p => p.id === "home");
+  if (!base || base.groups || base.ungrouped) ctx.addIssue({code: "custom", message: "Include home and use top-level groups and layout for it"});
+  if (new Set(pages.map(p => p.id)).size !== pages.length ||
+      new Set(pages.map(p => serviceNameUniquenessKey(p.name))).size !== pages.length)
+    ctx.addIssue({code: "custom", message: "Use unique page names and IDs"});
+  if (pages.filter(p => p.default).length > 1)
+    ctx.addIssue({code: "custom", message: "Choose only one default page"});
+});
+export type DashboardPage = z.infer<typeof PagesSchema>[number];
+
 export const KokpitConfigSchema = z
   .object({
     schema_version: z.literal(2),
     backups: BackupSchema.optional(),
+    pages: PagesSchema.optional(),
     auth: z
       .object({
         enabled: z.boolean().default(true),
@@ -255,6 +277,13 @@ export const KokpitConfigSchema = z
       } else {
         seen.add(svc.id);
       }
+    }
+    const pageIds = new Set(data.pages?.map(page => page.id) ?? ["home"]);
+    for (const key of ["service_tiles", "bookmarks"] as const) {
+      data[key]?.forEach((item, index) => {
+        if (item.page && !pageIds.has(item.page))
+          ctx.addIssue({code: "custom", message: "Unknown dashboard page", path: [key, index, "page"]});
+      });
     }
     const tileIds = new Set<string>();
     for (let i = 0; i < data.service_tiles.length; i++) {

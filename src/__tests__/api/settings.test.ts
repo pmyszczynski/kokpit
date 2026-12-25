@@ -307,6 +307,25 @@ describe("PATCH /api/settings – comment and secret boundaries", () => {
     vi.resetModules();
   });
 
+  it("round trips private widget placements across pages and rejects orphaning them", async () => {
+    const fs = createSettingsFsSimulation(SECRET_YAML + "\npages:\n  - id: home\n    name: Home # original page\n");
+    const { GET, PATCH } = await import("../../app/api/settings/route");
+    const initial = await (await GET()).json();
+    const pages = [{id:"media", name:"Media", default:true}, ...initial.pages];
+    initial.service_tiles[0].page = "media";
+    const saved = await PATCH(patch({pages, service_tiles: initial.service_tiles}));
+    expect(saved.status).toBe(200);
+    expect(fs.yaml).toContain("Home # original page");
+    expect(fs.yaml).toContain("tautulli-secret-value");
+    const data = await (await GET()).json();
+    expect(data.pages).toEqual(pages);
+    expect(data.service_tiles[0].page).toBe("media");
+    expect(JSON.stringify(data)).not.toContain("tautulli-secret-value");
+    const before = fs.yaml;
+    expect((await PATCH(patch({pages:initial.pages}))).status).toBe(400);
+    expect(fs.yaml).toBe(before);
+  });
+
   it("preserves server annotations and resolved secrets without adding them to client settings", async () => {
     const source = SECRET_YAML.replace("name: Tautulli", "name: Tautulli # private operator annotation");
     const fs = createSettingsFsSimulation(source);

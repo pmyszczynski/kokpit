@@ -841,9 +841,9 @@ export default function SettingsPanel({
     () =>
       resolveGroupOrder({
         layout: config.layout,
-        service_tiles: projectedTiles.serviceTiles,
+        service_tiles: projectedTiles.serviceTiles.filter(t => !t.page || t.page === "home"),
         groups,
-        bookmarks: projectedCascade.bookmarks,
+        bookmarks: projectedCascade.bookmarks.filter(b => !b.page || b.page === "home"),
       })
         .filter((g) => g.name !== null && !g.declared)
         .map((g) => g.name as string),
@@ -860,6 +860,19 @@ export default function SettingsPanel({
       return true;
     });
   }, [groups, undeclaredGroups]);
+
+  function bookmarkGroups(index: number | null) {
+    const bookmark = index === null ? undefined : bookmarks[index];
+    const id = bookmark?.page ?? "home";
+    const currentGroup = bookmark?.placement?.group;
+    const names = id === "home" ? knownGroupNames : resolveGroupOrder({
+      layout: config.layout,
+      groups: config.pages?.find(page => page.id === id)?.groups,
+      service_tiles: serviceTiles.filter(tile => tile.page === id),
+      bookmarks: bookmarks.filter(item => item.page === id),
+    }).flatMap(group => group.name ? [group.name] : []);
+    return currentGroup && !names.includes(currentGroup) ? [...names, currentGroup] : names;
+  }
 
   function handleGroupReorder(from: number, to: number) {
     if (configurationMutationBlocked()) return;
@@ -1017,7 +1030,7 @@ export default function SettingsPanel({
     if (configurationMutationBlocked()) return false;
     const next = [...bookmarks];
     if (editingBookmarkIndex !== null) {
-      next[editingBookmarkIndex] = bookmark;
+      next[editingBookmarkIndex] = { ...bookmark, page: bookmarks[editingBookmarkIndex].page };
     } else {
       next.push(bookmark);
     }
@@ -1688,7 +1701,7 @@ export default function SettingsPanel({
           bookmark={
             editingBookmarkIndex !== null ? bookmarks[editingBookmarkIndex] : null
           }
-          knownGroups={knownGroupNames}
+          knownGroups={bookmarkGroups(editingBookmarkIndex)}
           takenNames={bookmarks
             .filter((_, i) => editingBookmarkIndex === null || i !== editingBookmarkIndex)
             .map((b) => b.name)}

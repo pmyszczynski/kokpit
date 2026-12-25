@@ -99,3 +99,11 @@ Screenshot tests catch CSS/layout/theme regressions that DOM assertions can't â€
 - When the regular E2E job finds a mismatch, it preserves the failure report first, regenerates all 15 visual baselines in that same runner, and uploads them as the `playwright-visual-snapshots` artifact. Download that artifact into `e2e/tests` instead of regenerating locally.
 - After every PR-opening or branch push, inspect the PR check runs directly.
   Do not hand off the PR as ready or complete until its E2E job is green.
+
+## Dashboard pages
+
+Run `npm test -- src/__tests__/config/pages.test.ts src/__tests__/api/settings.test.ts`
+for implicit Home, independent placements, invalid references, credential
+retention and YAML comments. Run `CI=true npx playwright test pages.spec.ts`
+for dragging, arrow controls, duplication, deletion, default selection,
+mobile navigation, discard and real persistence through the settings API.

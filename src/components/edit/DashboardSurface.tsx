@@ -5,17 +5,18 @@
 // view mode it renders `children` verbatim, so the fast server read path and
 // existing snapshots are byte-for-byte unchanged; edit mode is purely additive.
 import { useEditMode } from "./EditModeProvider";
-import EditableServiceGrid from "./EditableServiceGrid";
+import PageEditor from "./PageEditor";
 
 export default function DashboardSurface({
-  children,
+  children, requested,
 }: {
+  requested?: string;
   children: React.ReactNode;
 }) {
   const { active, draft } = useEditMode();
 
   if (active && draft) {
-    return <EditableServiceGrid config={draft} />;
+    return <PageEditor key={requested} draft={draft} requested={requested} />;
   }
   return <>{children}</>;
 }
