@@ -46,8 +46,10 @@ test("page editor moves, orders and copies tiles and persists direct links", asy
   expect(saved.services).toHaveLength(2);
   expect(saved.service_tiles).toHaveLength(3);
   await page.getByRole("link",{name:"Home",exact:true}).click();
+  await expect(page.locator(".service-tile")).toHaveCount(1);
   await expect(page.locator(".service-tile")).toContainText("Router");
-  await page.reload();
+  await page.goto("/?page=home&page=home");
+  await expect(page.locator(".service-tile")).toHaveCount(1);
   await expect(page.locator(".service-tile")).toContainText("Router");
   await page.getByRole("link",{name:"Cinema"}).click();
   await expect(page.locator(".service-tile")).toContainText("Movies");

@@ -861,6 +861,19 @@ export default function SettingsPanel({
     });
   }, [groups, undeclaredGroups]);
 
+  function bookmarkGroups(index: number | null) {
+    const bookmark = index === null ? undefined : bookmarks[index];
+    const id = bookmark?.page ?? "home";
+    const currentGroup = bookmark?.placement?.group;
+    const names = id === "home" ? knownGroupNames : resolveGroupOrder({
+      layout: config.layout,
+      groups: config.pages?.find(page => page.id === id)?.groups,
+      service_tiles: serviceTiles.filter(tile => tile.page === id),
+      bookmarks: bookmarks.filter(item => item.page === id),
+    }).flatMap(group => group.name ? [group.name] : []);
+    return currentGroup && !names.includes(currentGroup) ? [...names, currentGroup] : names;
+  }
+
   function handleGroupReorder(from: number, to: number) {
     if (configurationMutationBlocked()) return;
     if (to < 0 || to >= groups.length) return;
@@ -1688,7 +1701,7 @@ export default function SettingsPanel({
           bookmark={
             editingBookmarkIndex !== null ? bookmarks[editingBookmarkIndex] : null
           }
-          knownGroups={knownGroupNames}
+          knownGroups={bookmarkGroups(editingBookmarkIndex)}
           takenNames={bookmarks
             .filter((_, i) => editingBookmarkIndex === null || i !== editingBookmarkIndex)
             .map((b) => b.name)}

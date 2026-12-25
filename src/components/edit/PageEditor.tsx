@@ -135,11 +135,12 @@ export default function PageEditor({ draft, requested }: {draft: ClientSafeSetti
     <EditModeContext.Provider value={{
       ...edit, updateDraft,
       setServices: services => updateDraft(persistLegacyServices(services, draft.services, config.service_tiles,
-        { preservePreviousServiceOrder: true, preserveUnrepresentedCatalogServices: true })),
+        { preservePreviousServiceOrder: true, preserveUnrepresentedCatalogServices: true,
+          retainedTiles: draft.service_tiles.filter(tile => (tile.page ?? "home") !== id) })),
       setGroups: groups => updateDraft({ groups: groups ?? [] }),
       setBookmarks: bookmarks => updateDraft({ bookmarks: bookmarks ?? [] }),
     }}>
-      <EditableServiceGrid allBookmarks={draft.bookmarks} key={id} pageId={id} config={config}/>
+      <EditableServiceGrid allTiles={draft.service_tiles} allBookmarks={draft.bookmarks} key={id} pageId={id} config={config}/>
     </EditModeContext.Provider>
   </>;
 }

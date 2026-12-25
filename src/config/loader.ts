@@ -964,14 +964,6 @@ export function writeConfigSnapshot(
       ? { ungrouped: "first" }
       : {}) as KokpitConfig["layout"];
   }
-  if (updates.service_tiles) {
-    fixedGridUpdates.service_tiles = migrateFixedGridConfig({
-      schema_version: 2,
-      pages: updates.pages ?? configCache().config?.pages,
-      services: updates.services ?? getConfig().services,
-      service_tiles: updates.service_tiles,
-    }).service_tiles;
-  }
   withConfigLock(() => {
     const source = readFileSync(/* turbopackIgnore: true */ CONFIG_PATH, "utf-8");
     // An API request may only write the exact bytes it just authorized. A
@@ -985,6 +977,14 @@ export function writeConfigSnapshot(
     const currentRevision = configRevision(source);
     if (expectedRevision !== undefined && currentRevision !== expectedRevision) {
       throw new ConfigRevisionMismatchError(currentRevision);
+    }
+    if (updates.service_tiles) {
+      fixedGridUpdates.service_tiles = migrateFixedGridConfig({
+        schema_version: 2,
+        pages: updates.pages ?? current.pages,
+        services: updates.services ?? current.services,
+        service_tiles: updates.service_tiles,
+      }).service_tiles;
     }
     KokpitConfigSchema.parse({ ...current, ...fixedGridUpdates });
     const temp = `${CONFIG_PATH}.tmp-${process.pid}-${randomUUID()}`;

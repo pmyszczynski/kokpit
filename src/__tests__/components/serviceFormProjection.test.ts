@@ -145,6 +145,18 @@ describe("serviceFormProjection", () => {
     expect(persisted.service_tiles.map((tile) => tile.id)).toEqual([tileId]);
   });
 
+  it("checks integrations for retained placements on other pages", () => {
+    const services = [{ id: serviceId, name: "Sonarr", integration: {type:"sonarr",config:{url:"http://sonarr"}} }];
+    const tiles = [{ id: tileId, service_id: serviceId, widget: {type:"sonarr-calendar"} }];
+    const retainedTiles = [{...tiles[0], id:extraTileId, page:"work"}];
+    const rows = projectLegacyServices(services, tiles);
+    const options = { retainedTiles, preserveUnrepresentedCatalogServices:true };
+    expect(persistLegacyServices([], services, tiles, options).services).toEqual(services);
+    expect(() => persistLegacyServices([{...rows[0],widget:undefined}], services, tiles, options))
+      .toThrow(/integration must match/);
+    expect(persistLegacyServices(rows, services, tiles, options).service_tiles).toHaveLength(1);
+  });
+
   it("retains a shared integration when one sibling is changed to Generic", () => {
     const services = [{
       id: serviceId,

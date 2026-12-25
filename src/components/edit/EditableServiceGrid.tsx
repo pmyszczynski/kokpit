@@ -77,7 +77,7 @@ import { projectLegacyServices } from "./serviceFormProjection";
 import { getWidget, getWidgetSizeHints } from "@/widgets";
 import { resolveTileWidget } from "@/widgets/tileWidget";
 import BookmarkTile from "../BookmarkTile";
-import CollapsibleGroup, { migrateGroupCollapseKey } from "../CollapsibleGroup";
+import CollapsibleGroup, { groupKeyPrefix, migrateGroupCollapseKey } from "../CollapsibleGroup";
 import ServiceTile from "../ServiceTile";
 import ServiceForm from "../ServiceForm";
 import BookmarkGroupForm from "../BookmarkGroupForm";
@@ -380,9 +380,10 @@ type ActiveDialog =
   | null;
 
 export default function EditableServiceGrid({
-  config, pageId = "home", allBookmarks,
+  config, pageId = "home", allBookmarks, allTiles,
 }: {
   allBookmarks?: BookmarkGroup[];
+  allTiles?: KokpitConfig["service_tiles"];
   pageId?: string;
   config: KokpitConfig;
 }) {
@@ -560,8 +561,7 @@ export default function EditableServiceGrid({
         newName
       );
       if (Object.keys(patch).length > 0) updateDraft(patch);
-      const prefix = pageId === "home" ? "" : pageId + ":";
-      migrateGroupCollapseKey(prefix + oldName, prefix + newName);
+      migrateGroupCollapseKey(oldName, newName, groupKeyPrefix(pageId));
       return true;
     },
     [declaredGroups, config.service_tiles, bookmarks, updateDraft, pageId]
@@ -1008,8 +1008,8 @@ export default function EditableServiceGrid({
           baselineRevision={baseRevision}
           existingGroups={knownGroupNames}
           focusWidget={dialog.focusWidget}
-          siblingIntegrationTypes={services
-            .filter((candidate) => candidate.id === service.id && candidate.tileId !== service.tileId)
+          siblingIntegrationTypes={(allTiles ?? config.service_tiles)
+            .filter((candidate) => candidate.service_id === service.id && candidate.id !== service.tileId)
             .flatMap((candidate) => candidate.widget ? [widgetIntegrationRequirement(candidate.widget.type)] : [])
             .filter((type): type is string => type !== null)}
           onSave={(updated) => {

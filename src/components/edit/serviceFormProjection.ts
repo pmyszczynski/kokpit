@@ -238,6 +238,8 @@ export function persistLegacyServices(
   options: {
     preservePreviousServiceOrder?: boolean;
     preserveUnrepresentedCatalogServices?: boolean;
+    /** Other pages keep their placements and share this service catalog. */
+    retainedTiles?: ServiceTile[];
   } = {}
 ): Pick<KokpitConfig, "services" | "service_tiles"> {
   // Existing editor rows carry their Service identity. An identity-less row is
@@ -437,8 +439,17 @@ export function persistLegacyServices(
     }
   });
 
+  if (options.preserveUnrepresentedCatalogServices) {
+    const representedServiceIds = new Set(service_tiles.map((tile) => tile.service_id));
+    for (const service of previousServices) {
+      if (!servicesById.has(service.id) && !representedServiceIds.has(service.id)) {
+        servicesById.set(service.id, service);
+      }
+    }
+  }
+
   const tileRequirementsByServiceId = new Map<string, Set<string>>();
-  for (const tile of service_tiles) {
+  for (const tile of [...service_tiles, ...options.retainedTiles ?? []]) {
     if (!tile.widget) continue;
     const requirement = widgetIntegrationRequirement(tile.widget.type);
     if (!requirement) continue;
@@ -455,15 +466,6 @@ export function persistLegacyServices(
       throw new Error(
         `Service "${serviceId}" integration must match its ${requiredType} tile`
       );
-    }
-  }
-
-  if (options.preserveUnrepresentedCatalogServices) {
-    const representedServiceIds = new Set(service_tiles.map((tile) => tile.service_id));
-    for (const service of previousServices) {
-      if (!servicesById.has(service.id) && !representedServiceIds.has(service.id)) {
-        servicesById.set(service.id, service);
-      }
     }
   }
 

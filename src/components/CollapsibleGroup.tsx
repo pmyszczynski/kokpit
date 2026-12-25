@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * localStorage key prefix for the per-device collapse state of a group.
- * Namespaced per group name; the stored value is "true" | "false".
- */
 export const GROUP_COLLAPSE_STORAGE_PREFIX = "kokpit.group-collapsed:";
+// Keep legacy Home keys. A separate namespace prevents collisions with
+// arbitrary Home group names, even those containing separators.
+export function groupKeyPrefix(pageId = "home") {
+  return pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
+    : "kokpit.group-collapsed.v2:" + JSON.stringify([null, pageId]) + ":";
+}
 
 /**
  * Move a group's per-device collapse preference from `oldName` to `newName`
@@ -14,18 +16,18 @@ export const GROUP_COLLAPSE_STORAGE_PREFIX = "kokpit.group-collapsed:";
  * old key. No-op when nothing is stored, when the names are equal, or when
  * localStorage is unavailable.
  */
-export function migrateGroupCollapseKey(oldName: string, newName: string): void {
+export function migrateGroupCollapseKey(oldName: string, newName: string, prefix = GROUP_COLLAPSE_STORAGE_PREFIX): void {
   if (oldName === newName) return;
   try {
     const stored = window.localStorage.getItem(
-      GROUP_COLLAPSE_STORAGE_PREFIX + oldName
+      prefix + oldName
     );
     if (stored === null) return;
     window.localStorage.setItem(
-      GROUP_COLLAPSE_STORAGE_PREFIX + newName,
+      prefix + newName,
       stored
     );
-    window.localStorage.removeItem(GROUP_COLLAPSE_STORAGE_PREFIX + oldName);
+    window.localStorage.removeItem(prefix + oldName);
   } catch {
     // Storage unavailable (private mode, etc.) — nothing to migrate.
   }
@@ -89,13 +91,13 @@ export default function CollapsibleGroup({
   headerActions,
   children,
 }: CollapsibleGroupProps) {
-  const storageName = pageId && pageId !== "home" ? pageId + ":" + name : name;
+  const storageName = groupKeyPrefix(pageId) + name;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(
-        GROUP_COLLAPSE_STORAGE_PREFIX + storageName
+        storageName
       );
       if (stored === "true") setCollapsed(true);
       else if (stored === "false") setCollapsed(false);
@@ -110,7 +112,7 @@ export default function CollapsibleGroup({
       const next = !prev;
       try {
         window.localStorage.setItem(
-          GROUP_COLLAPSE_STORAGE_PREFIX + storageName,
+          storageName,
           String(next)
         );
       } catch {

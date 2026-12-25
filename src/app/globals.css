@@ -2864,39 +2864,38 @@ button:not(:where(.widget-ui button)) {
   .backup-status dd[data-state="Needs attention"]::before, .backup-status dd[data-state="Due"]::before { background-color: var(--color-warning); }
 }
 
-@layer settings-ui {
-  .page-tabs, .page-row { display: flex; align-items: center; gap: .45rem; }
-  .page-tabs, .page-tools { min-width: 0; grid-column: 1 / -1; }
-  .page-tabs { overflow-x: auto; padding: 3px 2px 10px; scrollbar-width: thin; }
-  .page-tabs > *, .page-tools :is(button,input,select) {
-    font: inherit; font-size: .9rem; color: var(--color-text);
-    border: 1px solid var(--color-border); background: var(--color-surface);
-    border-radius: .65rem; padding: .6rem .85rem;
-  }
-  .page-tabs > *, .page-tools button, .page-tools summary { cursor: pointer; }
-  .page-tabs > * { display: flex; align-items: center; text-decoration: none; white-space: nowrap; }
-  .page-tabs span:not(:empty) { margin-right: .4rem; }
-  .page-tabs > :hover, .page-tools button:hover { border-color: var(--color-accent); }
-  .page-tabs [aria-current], .page-tools [aria-expanded=true], .page-tools [type=submit] {
-    background: color-mix(in srgb,var(--color-accent) 22%,var(--color-surface));
-    border-color: var(--color-accent); font-weight: 600;
-  }
-  .page-tabs [aria-current] { box-shadow: inset 0 -3px var(--color-accent); }
-  .page-tools button:disabled { color: var(--color-text-muted); cursor: default; }
-  .page-tools .page-danger, .page-tools [role=alert] { color: var(--color-error); }
-  .page-manager, .page-tools dialog {
-    background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);
-    padding: 1.15rem; border-radius: 1rem; overflow-wrap: anywhere;
-  }
-  .page-manager, .page-tools form { display: grid; gap: .9rem; }
-  .page-tools dialog { margin: auto; width: min(390px, 94vw); box-sizing: border-box; }
-  .page-tools dialog::backdrop { background: rgb(0 0 0 / .55); }
-  .page-tools label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
-  .page-tools form label { display: grid; }
-  .page-tools form :is(h2,p) { margin: 0; }
-  .page-tools details label { margin-top: .55rem; }
-  .page-tools :is(select,input) { background: var(--color-surface-2); min-width: 0; }
-  .page-tools select { max-width: 55%; }
-  .page-row { flex-wrap: wrap; }
-  .page-tools form .page-row { justify-content: flex-end; }
+/* Keep page controls at the same cascade level as the form baseline. */
+.page-tabs, .page-row { display: flex; align-items: center; gap: .45rem; }
+.page-tabs, .page-tools { min-width: 0; grid-column: 1 / -1; }
+.page-tabs { overflow-x: auto; padding: 3px 2px 10px; scrollbar-width: thin; }
+.page-tabs > *, .page-tools button, .page-tools select, .dashboard-grid .page-tools input {
+  font: inherit; font-size: .9rem; line-height: 20px; color: var(--color-text);
+  border: 1px solid var(--color-border); background-color: var(--color-surface);
+  border-radius: .65rem; padding: 10px 14px;
 }
+.page-tabs > *, .page-tools button, .page-tools summary { cursor: pointer; }
+.page-tabs > * { display: flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.page-tabs span:not(:empty) { margin-right: .4rem; }
+.page-tabs > :hover, .page-tools button:hover { border-color: var(--color-accent); }
+.page-tabs [aria-current], .page-tools [aria-expanded=true], .page-tools [type=submit] {
+  background: color-mix(in srgb,var(--color-accent) 22%,var(--color-surface));
+  border-color: var(--color-accent); font-weight: 600;
+}
+.page-tabs [aria-current] { box-shadow: inset 0 -3px var(--color-accent); }
+.page-tools button:disabled { color: var(--color-text-muted); cursor: default; }
+.page-tools .page-danger, .page-tools [role=alert] { color: var(--color-error); }
+.page-manager, .page-tools dialog {
+  background-color: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);
+  padding: 1.15rem; border-radius: 1rem; overflow-wrap: anywhere;
+}
+.page-manager, .page-tools form { display: grid; gap: .9rem; }
+.page-tools dialog { margin: auto; width: min(390px, 94vw); box-sizing: border-box; }
+.page-tools dialog::backdrop { background: rgb(0 0 0 / .55); }
+.page-tools label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
+.page-tools form label { display: grid; }
+.page-tools form :is(h2,p) { margin: 0; }
+.page-tools details label { margin-top: .55rem; }
+.dashboard-grid .page-tools :is(select,input) { background-color: var(--color-surface-2); min-width: 0; }
+.page-tools select { max-width: 55%; padding-right: 2rem; }
+.page-row { flex-wrap: wrap; }
+.page-tools form .page-row { justify-content: flex-end; }
