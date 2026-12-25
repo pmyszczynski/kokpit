@@ -10,7 +10,7 @@ vi.mock("@/config/server", () => ({
   getPublishedConfigSnapshot: () => ({ state: "ready", config: getConfig(), source: "test-source" }),
 }));
 
-vi.mock("@/auth/apiAuth", () => ({ isRequestAuthenticated: async () => true }));
+vi.mock("@/auth/apiAuth", () => ({ getRequestAccess: async () => ({role:"admin"}) }));
 vi.mock("@/config/revision", () => ({ configRevision: () => "revision" }));
 
 import ServiceGrid from "@/components/ServiceGrid";

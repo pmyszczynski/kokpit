@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/auth/apiAuth", () => ({ isRequestAuthenticated: async () => true }));
+vi.mock("@/auth/apiAuth", () => ({ getRequestAccess: async () => ({role:"admin"}) }));
 
 vi.mock("proper-lockfile", () => ({ lockSync: vi.fn(() => () => undefined) }));
 

@@ -42,8 +42,9 @@ const browserEligible = () => document.visibilityState !== "hidden" && navigator
 type Availability = "ready" | "checking" | "unavailable" | "unauthorized";
 
 /** One authorized revision observer and access gate for the protected layout. */
-export function ConfigurationSyncProvider({ children, initialRevision, initialEditable, initialAppearance, initialDataRevision }: {
+export function ConfigurationSyncProvider({ children, account, initialRevision, initialEditable, initialAppearance, initialDataRevision }: {
   children: React.ReactNode;
+  account?: string;
   initialRevision: string | null;
   initialEditable: boolean;
   initialAppearance: AppearanceProps | null;
@@ -280,6 +281,18 @@ export function ConfigurationSyncProvider({ children, initialRevision, initialEd
           }
           if (response.status === 401 || response.status === 403) { deny(); return { kind: "success" }; }
           if (!response.ok) throw new Error("Configuration unavailable");
+          const nextAccount = response.headers.get("X-Kokpit-Account");
+          if (account && nextAccount !== account) {
+            if (nextAccount === "public" && account.endsWith("/admin")) {
+              // No loss of edit authority. Mask the account panel and refresh
+              // the keyed layout without sending public visitors to login.
+              setGate(false, "checking");
+              router.refresh();
+            } else {
+              deny();
+            }
+            return { kind: "success" };
+          }
           const payload: unknown = await response.json();
           if (disposed || signal.aborted || generation !== reconciliationGeneration) return { kind: "success" };
           if (!payload || typeof payload !== "object" || !("revision" in payload) || typeof payload.revision !== "string"
@@ -338,7 +351,7 @@ export function ConfigurationSyncProvider({ children, initialRevision, initialEd
       dialogs.clear();
       if (appearanceOwner === owner) { applyAppearance(neutralAppearance); appearanceOwner = null; }
     };
-  }, [lifecycle, maskDialogs, requestRender, router, setGate, owner, applyAuthorizedAppearance, snapshotsMatch]);
+  }, [account, lifecycle, maskDialogs, requestRender, router, setGate, owner, applyAuthorizedAppearance, snapshotsMatch]);
 
   useEffect(() => { if (!unsaved?.dirty) setExternalDraftChange(false); }, [unsaved?.dirty]);
   useEffect(() => {
@@ -361,7 +374,7 @@ export function ConfigurationSyncProvider({ children, initialRevision, initialEd
         {availability === "unavailable" && <button type="button" className="settings-btn" onClick={recheck}>Retry</button>}
       </div>}
       <div ref={container} hidden={!available} inert={!available} className="protected-surface">
-        {!editable && available && <p role="alert">settings.yaml requires migration before it can be edited. Update the file to schema version 2, then retry.</p>}
+        {!editable && !account?.endsWith("/viewer") && available && <p role="alert">settings.yaml requires migration before it can be edited. Update the file to schema version 2, then retry.</p>}
         {externalDraftChange && available && <p role="alert">Configuration changed. Unsaved drafts keep their original revision; reload or discard them before saving.</p>}
         {retainedChildren.current}
         <div ref={setPortalHost} className="protected-portals" />

@@ -17,9 +17,10 @@ export default function Navbar({ showLogout, canEdit = false }: NavbarProps) {
       </Link>
       <div className="navbar-actions">
         {canEdit && <EditToggleButton />}
-        <Link href="/settings" className="settings-link" aria-label="Settings">
+        {showLogout && <Link href="/account" className="logout-btn">Account</Link>}
+        {canEdit && <Link href="/settings" className="settings-link" aria-label="Settings">
           ⚙
-        </Link>
+        </Link>}
         {showLogout && <LogoutButton />}
       </div>
     </nav>

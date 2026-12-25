@@ -19,7 +19,7 @@ export default function GuardedLink({ onNavigate, ...props }: Omit<ComponentProp
     const pathname = destination.pathname.replace(/\/$/, "") || "/";
     // Only these routes share the layout that owns retained dashboard drafts.
     const retainsProtectedLayout = destination.origin === window.location.origin
-      && (pathname === "/" || pathname === "/settings");
+      && (pathname === "/" || pathname === "/settings" || pathname === "/account");
     void unsaved.confirm({ navigation: retainsProtectedLayout }).then((allowed) => {
       if (!allowed) return;
       if (props.replace) router.replace(props.href, { scroll: props.scroll });

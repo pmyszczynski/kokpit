@@ -2,11 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), published: vi.fn(), allowed: vi.fn() }));
 vi.mock("@/config/server", () => ({ getConfigSnapshot: mocks.snapshot, getPublishedConfigSnapshot: mocks.published }));
-vi.mock("@/auth/apiAuth", () => ({ isRequestAuthenticated: mocks.allowed }));
+vi.mock("@/auth/apiAuth", () => ({ getRequestAccess: mocks.allowed }));
 import { getAuthorizedRenderSnapshot } from "@/config/authorizedRender";
 const config = { auth: { enabled: false }, services: [{ name: "Public" }] };
 const ready = { state: "ready", config, source: "public" };
-beforeEach(() => { vi.clearAllMocks(); mocks.snapshot.mockReturnValue(ready); mocks.published.mockReturnValue(ready); mocks.allowed.mockResolvedValue(true); });
+beforeEach(() => { vi.clearAllMocks(); mocks.snapshot.mockReturnValue(ready); mocks.published.mockReturnValue(ready); mocks.allowed.mockResolvedValue({role:"admin"}); });
 describe("exact-source server child rendering", () => {
   it("authorizes the newly read child snapshot rather than trusting an older public layout", async () => {
     const snapshot = { ...ready, config: { auth: { enabled: true }, services: [{ name: "Private" }] }, source: "private" };
@@ -23,7 +23,7 @@ describe("exact-source server child rendering", () => {
     expect(await getAuthorizedRenderSnapshot()).toEqual({ state: "unavailable" });
   });
   it("returns only the exact stable snapshot after authorization", async () => {
-    expect(await getAuthorizedRenderSnapshot()).toEqual({ state: "allowed", snapshot: ready });
+    expect(await getAuthorizedRenderSnapshot()).toEqual({ state: "allowed", access: {role:"admin"}, snapshot: ready });
   });
   it("keeps cold failures and dirty last-good config on the neutral recovery path", async () => {
     mocks.snapshot.mockReturnValue({ ...ready, state: "dirty" });

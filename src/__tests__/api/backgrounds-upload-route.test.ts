@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const authMock = vi.fn();
-vi.mock("@/auth", () => ({ isRequestAuthenticated: () => authMock() }));
+vi.mock("@/auth", () => ({ isRequestAuthenticated: () => authMock(), getRequestAccess: async () => await authMock() ? {role:"admin"} : null }));
 
 let uploadsDir: string;
 

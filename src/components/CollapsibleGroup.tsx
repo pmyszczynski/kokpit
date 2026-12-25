@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 export const GROUP_COLLAPSE_STORAGE_PREFIX = "kokpit.group-collapsed:";
-// Keep legacy Home keys. A separate namespace prevents collisions with
-// arbitrary Home group names, even those containing separators.
-export function groupKeyPrefix(pageId = "home") {
-  return pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
-    : "kokpit.group-collapsed.v2:" + JSON.stringify([null, pageId]) + ":";
+export const GroupOwner = createContext<string | undefined>(undefined);
+
+// Keep legacy Home keys. Other pages and accounts have a separate namespace.
+function groupKeyPrefix(pageId = "home", owner?: string) {
+  return !owner && pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
+    : "kokpit.group-collapsed.v2:" + JSON.stringify([owner, pageId]) + ":";
+}
+
+export function useGroupKeyPrefix(pageId?: string) {
+  return groupKeyPrefix(pageId, useContext(GroupOwner));
 }
 
 /**
@@ -91,21 +96,27 @@ export default function CollapsibleGroup({
   headerActions,
   children,
 }: CollapsibleGroupProps) {
-  const storageName = groupKeyPrefix(pageId) + name;
+  const storageName = useGroupKeyPrefix(pageId) + name;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(
-        storageName
-      );
+      let stored = window.localStorage.getItem(storageName);
+      const legacy = groupKeyPrefix(pageId) + name;
+      if (stored === null && storageName !== legacy) {
+        const previous = window.localStorage.getItem(legacy);
+        if (previous === "true" || previous === "false") {
+          stored = previous;
+          window.localStorage.setItem(storageName, previous);
+        }
+      }
       if (stored === "true") setCollapsed(true);
       else if (stored === "false") setCollapsed(false);
       else setCollapsed(defaultCollapsed);
     } catch {
       // Storage unavailable (private mode, etc.) — keep the YAML default.
     }
-  }, [storageName, defaultCollapsed]);
+  }, [storageName, defaultCollapsed, name, pageId]);
 
   const toggle = () => {
     setCollapsed((prev) => {

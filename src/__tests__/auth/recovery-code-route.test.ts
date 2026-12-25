@@ -80,13 +80,27 @@ describe("POST /api/auth/recovery-code", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns only one usable recovery code for concurrent requests", async () => {
+    const { createUser, getUserById, hashPassword, verifyRecoveryCode } = await import("@/auth");
+    const password = crypto.randomUUID();
+    const user = await createUser("concurrent", await hashPassword(password));
+    mockCookieGet.mockReturnValue({ value: await makeSessionCookie(user.id) });
+    const { POST } = await import("../../app/api/auth/recovery-code/route");
+    const issue = () => POST(new Request("http://localhost", {method:"POST",body:JSON.stringify({password})}));
+    const responses = await Promise.all([issue(),issue()]);
+    expect(responses.map(r => r.status).sort()).toEqual([200,409]);
+    const success = await responses.find(r => r.ok)!.json();
+    expect(await responses.find(r => !r.ok)!.json()).not.toHaveProperty("recoveryCode");
+    expect(await verifyRecoveryCode(success.recoveryCode, getUserById(user.id)!.recoveryCodeHash!)).toBe(true);
+  });
+
   it("issues a new recovery code and overwrites the old one", async () => {
     const { createUser, hashPassword, generateRecoveryCode, hashRecoveryCode, setRecoveryCodeHash, getUserById, verifyRecoveryCode } =
       await import("@/auth");
     const hash = await hashPassword("correctpassword");
     const user = await createUser("carol", hash);
     const oldCode = generateRecoveryCode();
-    setRecoveryCodeHash(user.id, hashRecoveryCode(oldCode));
+    setRecoveryCodeHash(user.id, await hashRecoveryCode(oldCode));
     const token = await makeSessionCookie(user.id);
     mockCookieGet.mockReturnValue({ value: token });
 
@@ -102,7 +116,7 @@ describe("POST /api/auth/recovery-code", () => {
     expect(json.recoveryCode).not.toBe(oldCode);
 
     const updated = getUserById(user.id);
-    expect(verifyRecoveryCode(oldCode, updated!.recoveryCodeHash!)).toBe(false);
-    expect(verifyRecoveryCode(json.recoveryCode, updated!.recoveryCodeHash!)).toBe(true);
+    expect(await verifyRecoveryCode(oldCode, updated!.recoveryCodeHash!)).toBe(false);
+    expect(await verifyRecoveryCode(json.recoveryCode, updated!.recoveryCodeHash!)).toBe(true);
   });
 });

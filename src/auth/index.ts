@@ -18,7 +18,7 @@ export { getAuthUser, getAuthSession, SESSION_COOKIE_NAME } from "./session";
 export { createSession, revokeSession, revokeUserSessions, revokeToken, listSessions } from "./sessionStore";
 export type { AuthSession } from "./sessionStore";
 export { verifySessionPassword } from "./reauthenticate";
-export { isAuthenticationEnabled, isRequestAuthenticated } from "./apiAuth";
+export { isAuthenticationEnabled, getRequestAccess, isRequestAuthenticated } from "./apiAuth";
 export { getDb, closeDb } from "./db";
 export {
   generateTotpSecret,

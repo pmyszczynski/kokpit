@@ -1,7 +1,7 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { SETTINGS_BODY_BYTES, readJsonObject, RequestBodyError } from "@/lib/requestBody";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { isRequestAuthenticated } from "@/auth";
 import { cookies } from "next/headers";
 import { isAuthenticationEnabled, SESSION_COOKIE_NAME } from "@/auth";
 import { isTrustedMutation } from "@/auth/requestGuard";
@@ -79,8 +79,9 @@ async function serializeSettingsWrite<T>(work: () => Promise<T>): Promise<T> {
 
 export async function GET() {
   const snapshot = getConfigSnapshot();
-  if (!(await isRequestAuthenticated(snapshot.state === "dirty" ? undefined : snapshot.config ?? undefined))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const readDenied = await adminFailure(snapshot.state === "dirty" ? undefined : snapshot.config ?? undefined);
+  if (readDenied) {
+    return NextResponse.json({ error: readDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: readDenied });
   }
   if (snapshot.state === "dirty" || !snapshot.config || !snapshot.source) {
     return NextResponse.json(
@@ -107,8 +108,9 @@ export async function PATCH(request: NextRequest) {
       { status: 409 }
     );
   }
-  if (!(await isRequestAuthenticated(preliminary.state === "dirty" ? undefined : preliminary.config ?? undefined))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const preflightDenied = await adminFailure(preliminary.state === "dirty" ? undefined : preliminary.config ?? undefined);
+  if (preflightDenied) {
+    return NextResponse.json({ error: preflightDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: preflightDenied });
   }
   if (preliminary.state === "dirty" || !preliminary.config || !preliminary.source) {
     return NextResponse.json(
@@ -156,8 +158,9 @@ export async function PATCH(request: NextRequest) {
       );
     }
     const current = snapshot.config;
-    if (!(await isRequestAuthenticated(current))) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const writeDenied = await adminFailure(current);
+    if (writeDenied) {
+      return NextResponse.json({ error: writeDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: writeDenied });
     }
     if (result.data.auth !== undefined) {
       if (!isTrustedMutation(request)) {
@@ -168,6 +171,9 @@ export async function PATCH(request: NextRequest) {
         const proof = await verifySessionPassword(token, result.data.auth_password);
         if ("error" in proof) {
           return NextResponse.json({ error: proof.error }, { status: proof.status });
+        }
+        if (proof.auth.user.role !== "admin") {
+          return NextResponse.json({ error: "Administrator access required" }, { status: 403 });
         }
       }
     }

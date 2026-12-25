@@ -13,7 +13,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "t
 vi.mock("@/auth", async () => ({
   SESSION_COOKIE_NAME: "session",
   isAuthenticationEnabled: (await import("@/auth/policy")).isAuthenticationEnabled,
-  isRequestAuthenticated: signedIn,
+  getRequestAccess: async () => await signedIn() ? {role:"admin"} : null,
   verifySessionPassword: verify,
 }));
 
@@ -42,7 +42,7 @@ describe("backup API with real settings and storage", () => {
     vi.stubEnv("KOKPIT_AUTH_DISABLED", "false");
     writeFileSync(file, saved);
     signedIn.mockResolvedValue(true);
-    verify.mockResolvedValue({ auth: {} });
+    verify.mockResolvedValue({ auth: {user:{role:"admin"}} });
     (await import("@/config/server")).loadConfig();
     post = (await import("@/app/api/settings/backup/route")).POST;
   });
@@ -159,10 +159,16 @@ describe("backup API with real settings and storage", () => {
     expect(readdirSync(root)).toEqual(["settings.yaml"]);
   });
 
+  it("rejects a non-admin identity after password verification", async () => {
+    verify.mockResolvedValue({auth:{user:{role:"viewer"}}});
+    expect((await send(data)).status).toBe(403);
+    expect(readFileSync(file,"utf8")).toBe(saved);
+  });
+
   it("rechecks the disk after awaiting password verification", async () => {
     verify.mockImplementation(async () => {
       writeFileSync(file, saved + "# concurrent");
-      return { auth: {} };
+      return { auth: {user:{role:"admin"}} };
     });
     const res = await send(data);
     expect(res.status).toBe(409);

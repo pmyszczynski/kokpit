@@ -1,6 +1,6 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { ICON_DETECTION_BODY_BYTES, readJsonObject, RequestBodyError } from "@/lib/requestBody";
 import { NextResponse } from "next/server";
-import { isRequestAuthenticated } from "@/auth";
 import { detectServiceIcon } from "@/lib/iconDetect";
 
 // Detects a service's icon from its URL, server-side — mirrors /api/ping:
@@ -19,8 +19,9 @@ import { detectServiceIcon } from "@/lib/iconDetect";
 // application/json from a form, only from script, so rejecting anything
 // else closes that gap.
 export async function POST(request: Request) {
-  if (!(await isRequestAuthenticated())) {
-    return NextResponse.json({ icon: null, source: null, error: "Unauthorized" }, { status: 401 });
+  const denied = await adminFailure();
+  if (denied) {
+    return NextResponse.json({ icon: null, source: null, error: denied === 403 ? "Administrator access required" : "Unauthorized" }, { status: denied });
   }
 
   const contentType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
@@ -52,8 +53,9 @@ export async function POST(request: Request) {
 
   // The bounded body read yielded; authorize again before starting server-side
   // discovery with a URL supplied by that now-complete request.
-  if (!(await isRequestAuthenticated())) {
-    return NextResponse.json({ icon: null, source: null, error: "Unauthorized" }, { status: 401 });
+  const bodyDenied = await adminFailure();
+  if (bodyDenied) {
+    return NextResponse.json({ icon: null, source: null, error: bodyDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: bodyDenied });
   }
   const result = await detectServiceIcon(raw, typeof name === "string" ? name : undefined);
   return NextResponse.json(result);

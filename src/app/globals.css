@@ -100,9 +100,9 @@
    Settings pages and fieldsets, password notices, empty states and add controls also own
    their spacing in layers; exempt them so the unlayered reset cannot erase it.
    Keep the existing reset precedence for widgets that have not migrated. */
-*:not(:where(.page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
-*:not(:where(.page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
-*:not(:where(.page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
+*:not(:where(.account, .account *, .page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row)),
+*:not(:where(.account, .account *, .page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::before,
+*:not(:where(.account, .account *, .page-tabs, .page-tabs *, .page-tools, .page-tools *, .widget-ui, .widget-ui *, .widget-setup-guide, .widget-setup-guide *, .settings-page, .settings-fieldset, .backup-panel, .backup-panel *, .password-replacement-notice, .password-replacement-notice *, .empty-dashboard, .empty-dashboard *, .status-dot, .status-dot *, .service-status-tooltip, .service-status-tooltip *, .dashboard-add-tile, .dashboard-add-tile *, .dashboard-tile-grid--add-row))::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -2899,3 +2899,54 @@ button:not(:where(.widget-ui button)) {
 .page-tools select { max-width: 55%; padding-right: 2rem; }
 .page-row { flex-wrap: wrap; }
 .page-tools form .page-row { justify-content: flex-end; }
+
+@layer settings-ui {
+  .account { overflow-wrap: anywhere; }
+  .account.join { width: min(94%, 28rem); margin: 10vh auto; padding: 1.4rem; border-radius: 1rem; background: var(--color-surface); }
+  .account small { color: var(--color-text); border: 1px solid var(--color-border); background: var(--color-surface-2); padding: .3rem .6rem; border-radius: .8rem; font-size: .82rem; }
+  .account .settings-section { gap: 1rem; }
+  .account .settings-input { width: 100%; max-width: 100%; margin-top: .35rem; min-width: 0; }
+  .account .account-row select { width: min(18rem,100%); }
+  .account .account-actions, .account .account-row { display: flex; gap: .55rem; flex-wrap: wrap; align-items: center; }
+  .account .account-actions { align-items: end; }
+  .account .account-actions label { flex: 1 1 10rem; min-width: 0; }
+  .account .account-row { justify-content: space-between; }
+  .account .account-card, .account dialog form, .account.join form { display: grid; gap: .85rem; }
+  .account :is(.account-card,dialog) {
+    background: var(--color-surface); color: var(--color-text); border-radius: .9rem;
+    padding: 1.1rem; border: 1px solid var(--color-border);
+  }
+  .account summary { cursor: pointer; font-size: .9rem; }
+  .account details > :not(summary) { margin-top: .6rem; }
+  .account :is(.account-actions,.account-row,.account-card) button:not(.settings-save-btn) {
+    color: var(--color-text); border: 1px solid var(--color-border); border-radius: .55rem;
+    background: var(--color-surface-2); padding: .5rem .7rem; cursor: pointer;
+  }
+  .account :is(.account-actions,.account-row,.account-card) button:not(.settings-save-btn):hover { border-color: var(--color-accent); }
+  .account .account-actions button.account-danger:not(.settings-save-btn), .account [role=alert] { color: var(--color-error); }
+  .account button:disabled { opacity: .6; }
+  .account dialog { margin: auto; width: min(92vw,26rem); }
+  .account dialog::backdrop { background: rgb(0 0 0 / .6); }
+  .account p, .account label { font-size: .92rem; line-height: 1.5; }
+}
+@layer settings-ui {
+  .account, .account * { box-sizing: border-box; }
+  .account :is(h1,h2,h3,p) { margin-block: 0; }
+  .account .settings-page__title { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.25rem; }
+  .account .settings-input { display: block; min-height: 2.45rem; }
+  .account :is(.account-actions,.account-row,.account-card) button { min-height: 2.45rem; }
+  .account .account-card h3 { font-size: 1rem; }
+  .account .account-row label { max-width: 100%; }
+  .account .settings-section { min-width: 0; }
+  .account dialog h2 { font-size: 1.25rem; }
+  .account.join code { display: block; overflow-wrap: anywhere; }
+}
+.navbar-actions a.logout-btn { text-decoration: none; }
+@media (max-width: 490px) {
+  .navbar:has(a.logout-btn) { padding-inline: .5rem; }
+  .navbar-actions:has(a.logout-btn) { gap: .35rem; }
+  .navbar-actions:has(a.logout-btn) .logout-btn { padding-inline: .45rem; }
+}
+@media (max-width: 375px) {
+  .navbar:has(a.logout-btn) .kokpit-logo__wordmark { display: none; }
+}

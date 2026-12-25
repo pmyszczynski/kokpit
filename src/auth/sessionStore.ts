@@ -96,7 +96,7 @@ export function createSessionInDatabase(
   const result = db.prepare(`
     INSERT INTO sessions (id, user_id, token_hash, device, created_at, last_seen_at, idle_timeout_hours, password_replacement_recommended)
     SELECT ?, id, ?, ?, ?, ?, ?, ?
-    FROM users WHERE id = ? AND session_version = ?
+    FROM users WHERE id = ? AND session_version = ? AND blocked = 0
   `).run(id, hashToken(token), safeDeviceLabel(options.userAgent), now, now, idleTimeoutHours, options.passwordReplacementRecommended ? 1 : 0, userId, expectedVersion);
   if (result.changes !== 1) throw new SessionInvalidatedError();
 
@@ -124,7 +124,7 @@ export async function getAuthSession(
     return null;
   }
   const user = getUserById(session.userId);
-  if (!user) return null;
+  if (!user || user.blocked || !db.prepare("SELECT 1 FROM sessions WHERE id = ? AND user_id = ?").get(session.id, user.id)) return null;
   if (options.touch !== false && (session.idleTimeoutHours > 0 || now - session.lastSeenAt >= LAST_SEEN_WRITE_INTERVAL_MS)) {
     db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(now, session.id);
     session.lastSeenAt = now;

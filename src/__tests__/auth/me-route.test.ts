@@ -60,6 +60,7 @@ describe("GET /api/auth/me", () => {
     const json = await res.json();
     expect(json.id).toBe(user.id);
     expect(json.username).toBe("admin");
+    expect(json.role).toBe("admin");
   });
 
   it("returns 401 when the token references a non-existent user", async () => {

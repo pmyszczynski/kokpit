@@ -3,11 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("proper-lockfile", () => ({ lockSync: vi.fn(() => () => undefined) }));
 
-const authState = vi.hoisted(() => ({ enabled: true, authenticated: true }));
+const authState = vi.hoisted(() => ({ enabled: true, authenticated: true, role:"admin" }));
 
 vi.mock("@/auth", () => ({
   isAuthenticationEnabled: vi.fn(() => authState.enabled),
-  isRequestAuthenticated: vi.fn(async () => authState.authenticated),
+  getRequestAccess: vi.fn(async () => authState.authenticated ? {role:authState.role} : null),
 }));
 
 const settingsFile = vi.hoisted(() => ({
@@ -82,7 +82,7 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue({ get: () => undefined }),
 }));
 import { WIDGET_SECRET_REFERENCE_KEY } from "@/widgets/secretReference";
-import { isAuthenticationEnabled, isRequestAuthenticated } from "@/auth";
+import { isAuthenticationEnabled, getRequestAccess } from "@/auth";
 import "@/integrations";
 import { getAllWidgets } from "@/widgets";
 
@@ -154,6 +154,7 @@ beforeEach(async () => {
   vi.resetModules();
   authState.enabled = true;
   authState.authenticated = true;
+  authState.role = "admin";
   consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
   setSettingsYaml(BASE_YAML);
   const { invalidateCache } = await import("@/config/loader");
@@ -222,7 +223,7 @@ describe("POST /api/widget/test", () => {
     expect(json).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(isAuthenticationEnabled).not.toHaveBeenCalled();
-    expect(isRequestAuthenticated).toHaveBeenCalledWith(undefined);
+    expect(getRequestAccess).toHaveBeenCalledWith(undefined);
   });
 
   it("returns config_unavailable before parsing or fetching for an authorized dirty-state request", async () => {
@@ -246,7 +247,7 @@ describe("POST /api/widget/test", () => {
     expect(json).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(isAuthenticationEnabled).not.toHaveBeenCalled();
-    expect(isRequestAuthenticated).toHaveBeenCalledWith(undefined);
+    expect(getRequestAccess).toHaveBeenCalledWith(undefined);
   });
 
   it("rejects connection tests when authentication is disabled before parsing or fetching", async () => {
@@ -294,6 +295,14 @@ describe("POST /api/widget/test", () => {
     } finally {
       vi.doUnmock("@/widgets/configSecrets");
     }
+  });
+
+  it("denies viewers before testing a connection", async () => {
+    authState.role = "viewer";
+    const { POST } = await import("../../app/api/widget/test/route");
+    const res = await POST(post({type:"plex",config:{}}));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({error:"Administrator access required"});
   });
 
   it("returns 401 when auth is enabled and no session cookie is present", async () => {
@@ -394,7 +403,7 @@ describe("POST /api/widget/test", () => {
     expect(json).toEqual({ ok: true });
     const authorizedConfig = vi.mocked(isAuthenticationEnabled).mock.calls[0]?.[0];
     expect(authorizedConfig).toBeDefined();
-    expect(isRequestAuthenticated).toHaveBeenCalledWith(authorizedConfig);
+    expect(getRequestAccess).toHaveBeenCalledWith(authorizedConfig);
   });
 
   it("returns a generic qBittorrent diagnostic without reflecting network details", async () => {

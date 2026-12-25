@@ -1,11 +1,46 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import CollapsibleGroup, {
+  GroupOwner,
   GROUP_COLLAPSE_STORAGE_PREFIX,
   migrateGroupCollapseKey,
 } from "@/components/CollapsibleGroup";
 
 const storageKey = (name: string) => GROUP_COLLAPSE_STORAGE_PREFIX + name;
+
+it.each([
+  ["home", storageKey("Media")],
+  ["media", 'kokpit.group-collapsed.v2:[null,"media"]:Media'],
+])("copies the legacy %s value once into the signed-in preference", (pageId, key) => {
+  window.localStorage.setItem(key,"true");
+  const section = <GroupOwner.Provider value="one">
+    <CollapsibleGroup name="Media" pageId={pageId}>Tiles</CollapsibleGroup>
+  </GroupOwner.Provider>;
+  const view = render(section);
+  expect(screen.getByRole("button",{name:"Media"})).toHaveAttribute("aria-expanded","false");
+  view.unmount();
+  window.localStorage.removeItem(key);
+  render(section);
+  expect(screen.getByRole("button",{name:"Media"})).toHaveAttribute("aria-expanded","false");
+  window.localStorage.clear();
+});
+
+it("isolates collapse state by signed-in account and dashboard page", () => {
+  const section = (owner:string,pageId:string) => <GroupOwner.Provider value={owner}>
+    <CollapsibleGroup name="Media" pageId={pageId}>Tiles</CollapsibleGroup>
+  </GroupOwner.Provider>;
+  const view = render(section("one","home"));
+  const button = () => screen.getByRole("button",{name:"Media"});
+  fireEvent.click(button());
+  expect(button()).toHaveAttribute("aria-expanded","false");
+  view.rerender(section("two","home"));
+  expect(button()).toHaveAttribute("aria-expanded","true");
+  view.rerender(section("one","work"));
+  expect(button()).toHaveAttribute("aria-expanded","true");
+  view.rerender(section("one","home"));
+  expect(button()).toHaveAttribute("aria-expanded","false");
+  window.localStorage.clear();
+});
 
 it("keeps a colon in a Home group distinct from another page", () => {
   const view = render(<CollapsibleGroup name="foo:bar">Home</CollapsibleGroup>);

@@ -107,3 +107,13 @@ for implicit Home, independent placements, invalid references, credential
 retention and YAML comments. Run `CI=true npx playwright test pages.spec.ts`
 for dragging, arrow controls, duplication, deletion, default selection,
 mobile navigation, discard and real persistence through the settings API.
+
+## Accounts and roles
+
+Run `npm test -- src/__tests__/auth/members.test.ts src/__tests__/api/members.test.ts`
+for SQLite invitations, replay, stale actors, password confirmation, role
+checks, session invalidation, personal ordering and stale revisions. Use
+`CI=true npm run test:e2e:auth` for the standalone browser flow. It signs
+in two browser contexts, checks a real invitation, viewer API denials,
+personal layout isolation, promotion, session removal, blocking and deletion.
+Use synthetic accounts for demos. Mask invitation links and recovery codes.

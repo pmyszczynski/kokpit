@@ -61,6 +61,10 @@ describe("database initialization", () => {
     database.prepare("INSERT INTO totp_challenges (jti, user_id, session_version, issued_at, expires_at) VALUES ('challenge', 'user', 0, ?, ?)").run(now, now + 300);
     database.exec("ALTER TABLE sessions DROP COLUMN password_replacement_recommended");
     database.exec("ALTER TABLE totp_challenges DROP COLUMN password_replacement_recommended");
+    database.exec("DROP TABLE invitations");
+    database.exec("ALTER TABLE users DROP COLUMN role");
+    database.exec("ALTER TABLE users DROP COLUMN blocked");
+    database.exec("ALTER TABLE users DROP COLUMN preferences");
     if (olderUsers) {
       database.exec("ALTER TABLE users DROP COLUMN recovery_code_hash");
       database.exec("ALTER TABLE users DROP COLUMN session_version");
@@ -131,6 +135,9 @@ process.send({event: 'ready'});
     expect(lock.blocked).toBe(true);
     expect(outcomes).toEqual([{ event: "result" }, { event: "result" }]);
     const migrated = getDb();
+    expect(migrated.prepare("SELECT role, blocked, preferences FROM users").get())
+      .toEqual({role:"admin",blocked:0,preferences:null});
+    expect(migrated.prepare("SELECT id FROM invitations").all()).toEqual([]);
     expect(migrated.prepare("SELECT password_hash, recovery_code_hash, session_version FROM users").get())
       .toEqual({ password_hash: "unchanged-hash", recovery_code_hash: null, session_version: 0 });
     expect(migrated.prepare("SELECT token_hash, created_at, last_seen_at, password_replacement_recommended FROM sessions").get())

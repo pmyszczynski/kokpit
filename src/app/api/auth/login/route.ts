@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   const user = getUserByUsername(username);
   const candidateHash = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
   const passwordOk = await verifyPassword(password, candidateHash);
-  if (!user || !passwordOk) {
+  if (!user || user.blocked || !passwordOk) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
 
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   // still in flight and receive a current-generation challenge.
   const currentUser = getUserById(user.id);
   if (
-    !currentUser ||
+    !currentUser || currentUser.blocked ||
     currentUser.passwordHash !== candidateHash ||
     currentUser.sessionVersion !== user.sessionVersion
   ) {
