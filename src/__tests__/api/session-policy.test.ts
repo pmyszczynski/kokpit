@@ -6,7 +6,7 @@ import { KokpitConfigSchema } from "@/config/schema";
 const mocks = vi.hoisted(() => ({ write: vi.fn(), proof: vi.fn(), snapshot: vi.fn() }));
 vi.mock("@/auth", () => ({
   SESSION_COOKIE_NAME: "session",
-  isRequestAuthenticated: async () => true,
+  getRequestAccess: async () => ({role:"admin"}),
   isAuthenticationEnabled: () => true,
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "opaque-token" }) }) }));
@@ -40,7 +40,7 @@ describe("persistent session policy", () => {
       config: { ...config, ...updates },
       source: "written-settings",
     }));
-    mocks.proof.mockResolvedValue({ auth: { user: {}, session: {} } });
+    mocks.proof.mockResolvedValue({ auth: { user: {role:"admin"}, session: {} } });
   });
 
   it("defaults to persistent sessions while accepting legacy TTL configuration", () => {

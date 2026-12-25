@@ -1,5 +1,5 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { NextResponse } from "next/server";
-import { isRequestAuthenticated } from "@/auth";
 import { searchIconLibraries } from "@/lib/iconLibraries";
 
 // Browses the CDN-backed icon libraries (dashboard-icons, selfh.st, Simple
@@ -8,8 +8,9 @@ import { searchIconLibraries } from "@/lib/iconLibraries";
 // (only the fixed, cached library indices), so there's no SSRF/CSRF surface
 // to protect beyond the session check.
 export async function GET(request: Request) {
-  if (!(await isRequestAuthenticated())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const denied = await adminFailure();
+  if (denied) {
+    return NextResponse.json({ error: denied === 403 ? "Administrator access required" : "Unauthorized" }, { status: denied });
   }
 
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";

@@ -40,6 +40,8 @@ export default async function ProtectedLayout({
     config.auth.enabled && process.env.KOKPIT_AUTH_DISABLED !== "true";
 
   let showLogout = false;
+  let canEdit = !authEnabled;
+  let account = "public";
   let passwordReplacementRecommended = false;
 
   if (authEnabled) {
@@ -56,29 +58,30 @@ export default async function ProtectedLayout({
     }
 
     showLogout = true;
+    canEdit = auth.user.role === "admin";
+    account = auth.user.id + "/" + auth.user.role;
     passwordReplacementRecommended = auth.session.passwordReplacementRecommended === true;
   }
 
   const confirmed = getPublishedConfigSnapshot();
   if (confirmed.state !== snapshot.state || confirmed.source !== snapshot.source || confirmed.config !== snapshot.config) return recoverySurface();
 
-  // Reaching this render means the viewer is allowed (unauthed users are
-  // redirected above), so editing is permitted — mirrors the /api/settings
-  // guard intent without a second round-trip.
-  const canEdit = !authEnabled || showLogout;
+
 
   return (
     <div className="shell">
       <UnsavedChangesProvider>
         <ConfigurationSyncProvider
+          key={account}
+          account={account}
           initialRevision={configRevision(snapshot.source)}
-          initialEditable={snapshot.state === "ready"}
+          initialEditable={snapshot.state === "ready" && canEdit}
           initialAppearance={resolveAppearance(config)}
           initialDataRevision={pollingRevision(config)}
         >
           <EditModeProvider
             canEdit={canEdit}
-            connectionTestingEnabled={authEnabled}
+            connectionTestingEnabled={authEnabled && canEdit}
           >
             <Navbar showLogout={showLogout} canEdit={canEdit} />
             {showLogout && <SessionRenewal />}

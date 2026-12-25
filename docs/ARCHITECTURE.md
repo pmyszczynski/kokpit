@@ -140,8 +140,12 @@ Kokpit persists a generated secret beside the database. `KOKPIT_AUTH_DISABLED=tr
 overrides `auth.enabled` for a trusted network. `KOKPIT_INSECURE_COOKIE=true`
 removes the production secure-cookie flag for local HTTP testing.
 
-There are no roles yet. A signed-in user can edit configuration; when
-authentication is disabled, visitors can do the same.
+Administrators can edit shared configuration. Viewers can manage their own
+layout and account security. Disabling authentication makes the editor public.
+
+New recovery codes use salted bcrypt over normalized random values. Existing
+SHA-256 digests are accepted once on reset. Validation checks the block state
+again inside the credential update transaction.
 
 Authentication defaults to enabled even for partial `auth` configuration. Initial
 account creation requires the same-origin mutation header and JSON content type.
@@ -231,3 +235,41 @@ revision-checked draft. Preserve sibling placements on every mutation and
 validate references on the complete candidate. Duplicates reuse service IDs,
 generate fresh tile UUIDs and reject opaque tile references. Settings edits
 retain page ownership. Declarative page data travels with configuration backups.
+
+## Account authorization and personal layouts
+
+Roles, invitations and private view preferences live in the per-installation
+SQLite database. Startup migrates pre-role users to administrators. New raw
+rows default to viewer. Setup uses a guarded insert for the initial admin.
+The users table carries the account generation. Session issuance checks it
+and blocked state. Changes to role, block state and deletion remove sessions,
+challenges and issued invitations under the same immediate transaction.
+Session revocation can target one device or every session. Each administrative
+transaction checks the actor and session after password verification and
+rejects self-targeting. This preserves an active administrator during races.
+
+`getRequestAccess` resolves the current session to a minimal identity. Recheck
+the exact config after asynchronous authorization. Use `adminFailure` before
+reading editor payloads and after awaited body reads. Public mode explicitly
+retains shared edits. Backup, account management and connection tests still
+require login. The settings RSC redirects viewers before creating a settings
+projection. The account RSC passes safe labels, placement IDs and a neutral
+account-only settings model. The revision poll masks a changed browser
+identity or revoked session and differentiates viewers from pending migrations.
+
+- `GET /api/users` returns the user roster, pending invitations and safe
+  device metadata. `POST /api/users` accepts a strict action and password.
+  The invitation response alone includes a random 32-byte token. Only a
+  SHA-256 digest is stored. The browser uses a fragment and removes it
+  from history on arrival. Never log the token, password or recovery code.
+- `POST /api/join` accepts a token and password. Rate-limit before hashing.
+  After hashing, recheck issuer, expiry, enablement and token in a write
+  transaction. Consume and create together or roll back both.
+- `POST /api/preferences` accepts a start page and up to 3,000 tile IDs
+  each for order and visibility. Resolve ownership from the session and
+  compare the account-specific preference revision via If-Match. Ignore
+  stale references at render time. Filter only the read projection, leaving
+  the authoritative layout and integration access unchanged.
+
+All three POST routes require a same-origin JSON request with X-Kokpit-Request
+set to 1. Requests have bounded bodies. Account responses are private, no-store.

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isRequestAuthenticated } from "@/auth/apiAuth";
+import { getRequestAccess } from "@/auth/apiAuth";
 import { getPublishedConfigSnapshot } from "@/config/server";
 import { configRevision } from "@/config/revision";
 
@@ -21,7 +21,7 @@ export async function GET() {
     if ((snapshot.state !== "ready" && snapshot.state !== "migration-required")
       || !snapshot.config || snapshot.source === null) return unavailable();
 
-    const allowed = await isRequestAuthenticated(snapshot.config);
+    const allowed = await getRequestAccess(snapshot.config);
     // Session checks can yield while an external editor changes authorization.
     // Do not return even a last-good revision once those exact bytes changed.
     const current = getPublishedConfigSnapshot();
@@ -38,7 +38,8 @@ export async function GET() {
 
     return NextResponse.json(snapshot.state === "migration-required"
       ? { revision, editable: false, reason: "migration-required" }
-      : { revision, editable: true }, { headers: HEADERS });
+      : allowed.role === "viewer" ? { revision, editable: false, reason: "viewer" } : { revision, editable: true },
+      { headers: { ...HEADERS, "X-Kokpit-Account": allowed.id ? allowed.id + "/" + allowed.role : "public" } });
   } catch {
     return unavailable();
   }

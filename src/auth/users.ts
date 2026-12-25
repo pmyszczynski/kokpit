@@ -1,6 +1,9 @@
 import { getDb } from "./db";
 
+export type Role = "admin" | "viewer";
 export type User = {
+  role: Role;
+  blocked: boolean;
   id: string;
   username: string;
   passwordHash: string;
@@ -11,6 +14,8 @@ export type User = {
 };
 
 type UserRow = {
+  role: Role;
+  blocked: number;
   id: string;
   username: string;
   password_hash: string;
@@ -23,6 +28,7 @@ type UserRow = {
 function rowToUser(row: UserRow): User {
   return {
     id: row.id,
+    role: row.role, blocked: row.blocked !== 0,
     username: row.username,
     passwordHash: row.password_hash,
     totpSecret: row.totp_secret,
@@ -34,17 +40,21 @@ function rowToUser(row: UserRow): User {
 
 export async function createUser(
   username: string,
-  passwordHash: string
+  passwordHash: string,
+  initialSetup = false
 ): Promise<User> {
   const db = getDb();
   const id = crypto.randomUUID();
   const createdAt = Date.now();
-  db.prepare(
-    "INSERT INTO users (id, username, password_hash, totp_secret, created_at) VALUES (?, ?, ?, NULL, ?)"
-  ).run(id, username, passwordHash, createdAt);
+  const inserted = db.prepare(`
+    INSERT INTO users (id, username, password_hash, totp_secret, created_at, role)
+    SELECT ?, ?, ?, NULL, ?, 'admin' WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)
+  `).run(id, username, passwordHash, createdAt, Number(initialSetup));
+  if (!inserted.changes) throw new Error("Setup already complete");
   return {
     id,
     username,
+    role: "admin", blocked: false,
     passwordHash,
     totpSecret: null,
     recoveryCodeHash: null,
@@ -146,7 +156,7 @@ export function updatePasswordWithRecoveryCode(
   const db = getDb();
   return db.transaction(() => {
     const result = db.prepare(
-      "UPDATE users SET password_hash = ?, recovery_code_hash = NULL, session_version = session_version + 1 WHERE id = ? AND recovery_code_hash = ?"
+      "UPDATE users SET password_hash = ?, recovery_code_hash = NULL, session_version = session_version + 1 WHERE id = ? AND recovery_code_hash = ? AND blocked = 0"
     ).run(passwordHash, userId, expectedRecoveryCodeHash);
     if (result.changes !== 1) return false;
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);

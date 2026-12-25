@@ -250,11 +250,11 @@ are reassessed separately and are not part of this work.
   - [x] [Automatic backup controls in Settings](../README.md#automatic-local-copies) (v0.38.0) — enable or pause, interval, retention and subfolder synchronized with YAML
   - [x] Last and next automatic backup, live status and actionable storage errors in Settings (v0.38.0)
 
-- [ ] `P0` **Multi-user & roles**
+- [x] `P0` **[Multi-user & roles](../README.md#users-and-roles)** (v0.40.0)
   - Admin role: full access, can edit layout and config
   - Viewer role: read-only, can see dashboard but not edit
   - Per-user layout overrides (viewer sees default, can optionally customize own view)
-  - User invite flow via generated token
+  - Single-use invitations with 24-hour expiry and revocation. Account management includes blocking, role changes, session revocation and deletion.
 
 - [ ] `P1` **SSO / OAuth support**
   - Keycloak, Authelia, Authentik integration

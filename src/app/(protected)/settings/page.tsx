@@ -13,6 +13,7 @@ export default async function SettingsPage() {
   if (access.state !== "allowed") {
     return <ConfigurationSnapshotBoundary revision={null}>{null}</ConfigurationSnapshotBoundary>;
   }
+  if (access.access.role !== "admin") redirect("/account");
   const { snapshot } = access;
   const config = toClientSafeSettings(snapshot.config);
   const showSessionManager = config.auth.enabled && process.env.KOKPIT_AUTH_DISABLED !== "true";

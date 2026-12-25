@@ -20,9 +20,11 @@ import { getWidgetSizeHints } from "@/widgets";
 import { resolveTileWidget } from "@/widgets/tileWidget";
 import BookmarkTile from "./BookmarkTile";
 import CollapsibleGroup from "./CollapsibleGroup";
+import { personalized, preferencesFor } from "@/auth/preferences";
 import { pagesOf, pageSlice, selectPage } from "@/config/pages";
 import Link from "./unsaved/GuardedLink";
 import ServiceTile from "./ServiceTile";
+import DashboardSurface from "./edit/DashboardSurface";
 import EmptyDashboard from "./EmptyDashboard";
 
 /**
@@ -84,7 +86,7 @@ function TileGrid({
   );
 }
 
-export default async function ServiceGrid({ requested }: {requested?: string} = {}) {
+export default async function ServiceGrid({ requested, withEditor }: {requested?: string; withEditor?: boolean} = {}) {
   const access = await getAuthorizedRenderSnapshot();
   if (access.state === "denied") redirect("/login");
   if (access.state !== "allowed") {
@@ -92,16 +94,26 @@ export default async function ServiceGrid({ requested }: {requested?: string} = 
   }
   const { snapshot } = access;
   const pages = pagesOf(snapshot.config);
-  const page = selectPage(pages, requested);
-  return <ConfigurationSnapshotBoundary revision={configRevision(snapshot.source)}>
+  const values = access.access.id ? preferencesFor(access.access.id).values : {};
+  const page = selectPage(pages, requested ?? values.start);
+  const shared = pageSlice(snapshot.config, page);
+  const visible = personalized(shared, values);
+  const grid = <ConfigurationSnapshotBoundary revision={configRevision(snapshot.source)}>
     {pages.length > 1 && <nav aria-label="Dashboard pages" className="page-tabs">
       {pages.map(p => <Link key={p.id} href={`/?page=${p.id}`} prefetch={false}
         aria-current={page.id === p.id ? "page" : undefined}>
         <span aria-hidden="true">{p.icon}</span>{p.name}
       </Link>)}
     </nav>}
-    {renderGrid(pageSlice(snapshot.config, page), page.id)}
+    {visible.service_tiles?.length === 0 && shared.service_tiles?.length > 0 && !visible.bookmarks?.length
+      ? <p>All service tiles on this page are hidden. <Link href="/account">Customize my layout</Link></p>
+      : renderGrid(visible, page.id)}
   </ConfigurationSnapshotBoundary>;
+  // The shared editor must open on the same page even when the administrator
+  // has chosen a personal start page. It receives no private tile overrides.
+  return withEditor
+    ? <DashboardSurface requested={page.id} owner={access.access.id}>{grid}</DashboardSurface>
+    : grid;
 }
 
 function renderGrid(config: import("@/config/schema").KokpitConfig, pageId: string) {

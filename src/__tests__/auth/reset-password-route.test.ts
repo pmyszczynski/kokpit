@@ -26,7 +26,7 @@ describe("POST /api/auth/reset-password", () => {
     const hash = await hashPassword("oldpassword");
     const user = await createUser(username, hash);
     const recoveryCode = generateRecoveryCode();
-    setRecoveryCodeHash(user.id, hashRecoveryCode(recoveryCode));
+    setRecoveryCodeHash(user.id, await hashRecoveryCode(recoveryCode));
     return { user, recoveryCode };
   }
 

@@ -13,7 +13,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    id: auth.user.id, username: auth.user.username,
+    id: auth.user.id, username: auth.user.username, role: auth.user.role,
     ...(auth.session.passwordReplacementRecommended ? { passwordReplacementRecommended: true } : {}),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

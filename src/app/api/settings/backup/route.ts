@@ -1,6 +1,7 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { isAuthenticationEnabled, isRequestAuthenticated, SESSION_COOKIE_NAME, verifySessionPassword } from "@/auth";
+import { isAuthenticationEnabled, SESSION_COOKIE_NAME, verifySessionPassword } from "@/auth";
 import { isTrustedMutation } from "@/auth/requestGuard";
 import { backupSettings, writeConfigSnapshot, ConfigRevisionMismatchError, getConfigSnapshotForWrite, importSettings } from "@/config/server";
 import { backupStatus, checkSchedule } from "@/config/backupScheduler";
@@ -36,7 +37,8 @@ async function authorize(request: Request) {
   const initial = getConfigSnapshotForWrite();
   if (initial.state !== "ready" || !initial.config || !initial.source) return conflict();
   if (!isAuthenticationEnabled(initial.config)) return error("Enable authentication to manage backups.", 403);
-  if (!await isRequestAuthenticated(initial.config)) return error("Sign in to manage backups.", 401);
+  const denied = await adminFailure(initial.config);
+  if (denied) return error("Administrator access required.", denied);
   if (request.headers.get("if-match") !== configRevision(initial.source)) return conflict();
   return { source: initial.source };
 }
@@ -62,6 +64,7 @@ export async function POST(request: Request) {
     const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
     const verified = await verifySessionPassword(token, body.data.password);
     if ("error" in verified) return error(verified.error, verified.status);
+    if (verified.auth.user.role !== "admin") return error("Administrator access required.", 403);
     const { state, config, source } = getConfigSnapshotForWrite();
     if (state !== "ready" || !config || !isAuthenticationEnabled(config) || !source || source !== initial.source) {
       return conflict();

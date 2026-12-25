@@ -77,7 +77,7 @@ describe("POST /api/setup", () => {
     const user = getUserByUsername("reco-admin");
     expect(user?.recoveryCodeHash).toBeTruthy();
     expect(user!.recoveryCodeHash).not.toBe(json.recoveryCode);
-    expect(verifyRecoveryCode(json.recoveryCode, user!.recoveryCodeHash!)).toBe(true);
+    expect(await verifyRecoveryCode(json.recoveryCode, user!.recoveryCodeHash!)).toBe(true);
   });
 
   it("returns 409 if users already exist", async () => {

@@ -39,9 +39,13 @@ export async function POST(req: Request) {
   if (!("auth" in verified)) return NextResponse.json({ error: verified.error }, { status: verified.status });
 
   const recoveryCode = generateRecoveryCode();
-  // verifySessionPassword re-reads the session after bcrypt. This synchronous
-  // write cannot race an await between authorization and mutation.
-  setRecoveryCodeHash(verified.auth.user.id, hashRecoveryCode(recoveryCode));
+  const recoveryHash = await hashRecoveryCode(recoveryCode);
+  const current = await getAuthSession(token);
+  if (!current || current.session.id !== verified.auth.session.id ||
+      current.user.sessionVersion !== verified.auth.user.sessionVersion) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  setRecoveryCodeHash(current.user.id, recoveryHash);
 
   return NextResponse.json({ recoveryCode });
 }

@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 export const GROUP_COLLAPSE_STORAGE_PREFIX = "kokpit.group-collapsed:";
+export const GroupOwner = createContext<string | undefined>(undefined);
+
 // Keep legacy Home keys. A separate namespace prevents collisions with
 // arbitrary Home group names, even those containing separators.
-export function groupKeyPrefix(pageId = "home") {
-  return pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
-    : "kokpit.group-collapsed.v2:" + JSON.stringify([null, pageId]) + ":";
+export function useGroupKeyPrefix(pageId = "home") {
+  const owner = useContext(GroupOwner);
+  return !owner && pageId === "home" ? GROUP_COLLAPSE_STORAGE_PREFIX
+    : "kokpit.group-collapsed.v2:" + JSON.stringify([owner, pageId]) + ":";
 }
 
 /**
@@ -91,21 +94,26 @@ export default function CollapsibleGroup({
   headerActions,
   children,
 }: CollapsibleGroupProps) {
-  const storageName = groupKeyPrefix(pageId) + name;
+  const storageName = useGroupKeyPrefix(pageId) + name;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(
-        storageName
-      );
+      let stored = window.localStorage.getItem(storageName);
+      if (stored === null && (!pageId || pageId === "home") && storageName !== GROUP_COLLAPSE_STORAGE_PREFIX + name) {
+        const previous = window.localStorage.getItem(GROUP_COLLAPSE_STORAGE_PREFIX + name);
+        if (previous === "true" || previous === "false") {
+          stored = previous;
+          window.localStorage.setItem(storageName, previous);
+        }
+      }
       if (stored === "true") setCollapsed(true);
       else if (stored === "false") setCollapsed(false);
       else setCollapsed(defaultCollapsed);
     } catch {
       // Storage unavailable (private mode, etc.) — keep the YAML default.
     }
-  }, [storageName, defaultCollapsed]);
+  }, [storageName, defaultCollapsed, name, pageId]);
 
   const toggle = () => {
     setCollapsed((prev) => {

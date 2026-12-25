@@ -85,8 +85,9 @@ export default function SettingsPanel({
   config,
   showSessionManager = config.auth.enabled,
   initialRevision = "",
-  backupSchedule,
+  backupSchedule, accountOnly = false,
 }: {
+  accountOnly?: boolean;
   config: ClientSafeSettings;
   showSessionManager?: boolean;
   initialRevision?: string;
@@ -97,7 +98,7 @@ export default function SettingsPanel({
   const sync = useConfigurationSync();
   const [, startTransition] = useTransition();
   const [selectedTab, setActiveTab] = useState<Tab | "backups">("appearance");
-  const activeTab = selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
+  const activeTab = accountOnly ? "auth" : selectedTab === "backups" && !showSessionManager ? "appearance" : selectedTab;
   // Other settings writes can advance the revision before router.refresh
   // supplies the saved policy. Keep it until the server snapshot advances.
   const [savedSchedule, setSavedSchedule] = useState<KokpitConfig["backups"]>();
@@ -320,7 +321,7 @@ export default function SettingsPanel({
         widget: widget ? { type: widget.type, fields: widget.fields, refresh_interval_ms: widget.refresh_interval_ms } : undefined };
     }) : undefined,
   };
-  const recovery = useDraftRecovery("settings", revisionRef.current, recoveryValue,
+  const recovery = useDraftRecovery(accountOnly ? "account-security" : "settings", revisionRef.current, recoveryValue,
     Object.values(dirtySections).some(Boolean) || showServiceForm || showBookmarkForm,
     (saved, changedRevision) => {
       setActiveTab(saved.activeTab);
@@ -446,7 +447,7 @@ export default function SettingsPanel({
       saving: saveStatus[section] === "saving" || section === "appearance" && bgUploadStatus.state === "uploading",
       scope: "settings" as const, writeRevision: revisionRef.current, version: canonicalJSONString(drafts[section]),
       discard: discardSettings,
-      save: conflict || syncConflict || !sync?.editable && Boolean(sync) ? undefined : async () => {
+      save: accountOnly || conflict || syncConflict || !sync?.editable && Boolean(sync) ? undefined : async () => {
         const result = section === "groups" ? await handleSaveGroups()
           : section === "services" ? await saveServices(services)
           : section === "auth" ? await handleSaveAuth()
@@ -455,16 +456,17 @@ export default function SettingsPanel({
       },
     };
   }
-  useUnsavedSource("settings:appearance", settingsSource("appearance"));
-  useUnsavedSource("settings:auth", settingsSource("auth"));
-  useUnsavedSource("settings:groups", settingsSource("groups"));
-  useUnsavedSource("settings:services", settingsSource("services"));
-  useUnsavedSource("settings:bookmarks", settingsSource("bookmarks"));
-  useUnsavedSource("settings:credentials", {
+  const sourcePrefix = accountOnly ? "account-security:" : "settings:";
+  useUnsavedSource(sourcePrefix + "appearance", settingsSource("appearance"));
+  useUnsavedSource(sourcePrefix + "auth", settingsSource("auth"));
+  useUnsavedSource(sourcePrefix + "groups", settingsSource("groups"));
+  useUnsavedSource(sourcePrefix + "services", settingsSource("services"));
+  useUnsavedSource(sourcePrefix + "bookmarks", settingsSource("bookmarks"));
+  useUnsavedSource(sourcePrefix + "credentials", {
     label: "Account security fields", dirty: accountFieldsDirty, saving: recoveryPending || totpPending, scope: "settings",
     writeRevision: revisionRef.current,
     version: [authPassword, totpCode, totpPassword, totpDisableCode, totpDisablePassword, recoveryPassword].join("\0"), discard: resetSecrets,
-    save: authPassword && !totpCode && !totpPassword && !totpDisableCode && !totpDisablePassword && !recoveryPassword && !newRecoveryCode && !conflict
+    save: !accountOnly && authPassword && !totpCode && !totpPassword && !totpDisableCode && !totpDisablePassword && !recoveryPassword && !newRecoveryCode && !conflict
       ? async () => Boolean((await handleSaveAuth()).ok) : undefined,
   });
   useEffect(() => () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); }, []);
@@ -578,7 +580,7 @@ export default function SettingsPanel({
     section: Tab,
     payload: Record<string, unknown>
   ): Promise<SaveResult> {
-    if (configurationMutationBlocked()) return { ok: false };
+    if (accountOnly || configurationMutationBlocked()) return { ok: false };
     const submittedRevision = revisionRef.current;
     const finishWrite = unsaved?.beginWrite();
     writePendingRef.current = true;
@@ -1100,7 +1102,7 @@ export default function SettingsPanel({
           </button>
         </div>
       )}
-      <nav className="settings-tabs" aria-label="Settings sections">
+      {!accountOnly && <nav className="settings-tabs" aria-label="Settings sections">
         {(["appearance", "layout", "groups", "services", "bookmarks", "auth", ...(showSessionManager ? ["backups"] : [])] as (Tab | "backups")[]).map((tab) => (
           <button
             key={tab}
@@ -1115,7 +1117,7 @@ export default function SettingsPanel({
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       <div className="settings-content">
         {activeTab === "backups" && showSessionManager && (
@@ -1327,6 +1329,7 @@ export default function SettingsPanel({
             <h2 className="settings-section__title">Authentication</h2>
             <fieldset className="settings-section settings-fieldset" disabled={writePending || recoveryPending || totpPending || Boolean(unsaved?.saving)}>
 
+            {!accountOnly && <>
             <div className="settings-form-row settings-form-row--column">
               <label className="settings-form-row">
                 <input
@@ -1382,6 +1385,7 @@ export default function SettingsPanel({
             </div>
             {authPolicyMessage && <p className="settings-hint" role="alert">{authPolicyMessage}</p>}
 
+            </>}
             <h3 className="settings-section__subtitle">Two-Factor Authentication</h3>
 
             {totp.status === "loading" && (

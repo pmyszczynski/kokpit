@@ -41,7 +41,8 @@ export function getDatabaseReadiness(): "initializing" | "ready" | "unavailable"
     // operations. LIMIT 0 checks schema without returning account information.
     database.prepare(`
       SELECT u.id, u.username, u.password_hash, u.totp_secret, u.created_at,
-        u.session_version, u.recovery_code_hash,
+        u.session_version, u.recovery_code_hash, u.role, u.blocked, u.preferences,
+        i.id, i.token_hash, i.username, i.role, i.issuer, i.expires_at,
         s.id, s.user_id, s.token_hash, s.device, s.created_at,
         s.last_seen_at, s.idle_timeout_hours, s.password_replacement_recommended,
         t.jti, t.user_id, t.session_version, t.issued_at, t.expires_at,
@@ -49,7 +50,7 @@ export function getDatabaseReadiness(): "initializing" | "ready" | "unavailable"
         l.key, l.attempts, l.expires_at, r.id, r.requested_at
       FROM users u LEFT JOIN sessions s ON 0
         LEFT JOIN login_rate_limits l ON 0 LEFT JOIN login_request_times r ON 0
-        LEFT JOIN totp_challenges t ON 0
+        LEFT JOIN totp_challenges t ON 0 LEFT JOIN invitations i ON 0
       LIMIT 0
     `).get();
     return "ready";

@@ -39,7 +39,25 @@ export function getDb(): Database.Database {
         initializedDb.exec("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0");
       }
 
+      if (!columns.some(c => c.name === "role")) {
+        initializedDb.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer' CHECK(role IN ('admin','viewer'))");
+        // Every account on an earlier installation had configuration rights.
+        initializedDb.exec("UPDATE users SET role='admin'");
+      }
+      if (!columns.some(c => c.name === "blocked")) {
+        initializedDb.exec("ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0 CHECK(blocked IN (0,1))");
+      }
+      if (!columns.some(c => c.name === "preferences")) {
+        initializedDb.exec("ALTER TABLE users ADD COLUMN preferences TEXT");
+      }
       initializedDb.exec(`
+        CREATE TABLE IF NOT EXISTS invitations (
+          id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL,
+          username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+          role TEXT NOT NULL CHECK(role IN ('admin','viewer')),
+          issuer TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          expires_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS sessions (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,

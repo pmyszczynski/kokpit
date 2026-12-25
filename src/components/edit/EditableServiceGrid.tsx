@@ -77,7 +77,7 @@ import { projectLegacyServices } from "./serviceFormProjection";
 import { getWidget, getWidgetSizeHints } from "@/widgets";
 import { resolveTileWidget } from "@/widgets/tileWidget";
 import BookmarkTile from "../BookmarkTile";
-import CollapsibleGroup, { groupKeyPrefix, migrateGroupCollapseKey } from "../CollapsibleGroup";
+import CollapsibleGroup, { migrateGroupCollapseKey, useGroupKeyPrefix } from "../CollapsibleGroup";
 import ServiceTile from "../ServiceTile";
 import ServiceForm from "../ServiceForm";
 import BookmarkGroupForm from "../BookmarkGroupForm";
@@ -399,6 +399,7 @@ export default function EditableServiceGrid({
     baseRevision,
     recoveryResetVersion,
   } = useEditMode();
+  const groupPrefix = useGroupKeyPrefix(pageId);
   const services = useMemo(
     () => projectLegacyServices(config.services, config.service_tiles),
     [config.services, config.service_tiles]
@@ -561,10 +562,10 @@ export default function EditableServiceGrid({
         newName
       );
       if (Object.keys(patch).length > 0) updateDraft(patch);
-      migrateGroupCollapseKey(oldName, newName, groupKeyPrefix(pageId));
+      migrateGroupCollapseKey(oldName, newName, groupPrefix);
       return true;
     },
-    [declaredGroups, config.service_tiles, bookmarks, updateDraft, pageId]
+    [declaredGroups, config.service_tiles, bookmarks, updateDraft, groupPrefix]
   );
 
   const handleGroupDelete = useCallback(

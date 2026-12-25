@@ -1,6 +1,6 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { MULTIPART_ALLOWANCE_BYTES, readBoundedFormData, RequestBodyError } from "@/lib/requestBody";
 import { NextResponse } from "next/server";
-import { isRequestAuthenticated } from "@/auth";
 import {
   IconUploadError,
   MAX_ICON_UPLOAD_BYTES,
@@ -12,8 +12,9 @@ import {
 // validates + sanitizes it, stores it hash-addressed in the persisted uploads
 // volume, and returns the path the icon field should be set to.
 export async function POST(request: Request) {
-  if (!(await isRequestAuthenticated())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const denied = await adminFailure();
+  if (denied) {
+    return NextResponse.json({ error: denied === 403 ? "Administrator access required" : "Unauthorized" }, { status: denied });
   }
 
   let form: FormData;
@@ -26,8 +27,9 @@ export async function POST(request: Request) {
       { status: error instanceof RequestBodyError ? error.status : 400 }
     );
   }
-  if (!(await isRequestAuthenticated())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const bodyDenied = await adminFailure();
+  if (bodyDenied) {
+    return NextResponse.json({ error: bodyDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: bodyDenied });
   }
 
   const file = form.get("file");
@@ -42,8 +44,9 @@ export async function POST(request: Request) {
 
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!(await isRequestAuthenticated())) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const uploadDenied = await adminFailure();
+    if (uploadDenied) {
+      return NextResponse.json({ error: uploadDenied === 403 ? "Administrator access required" : "Unauthorized" }, { status: uploadDenied });
     }
     const processed = processIconUpload({
       bytes,

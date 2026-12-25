@@ -193,6 +193,120 @@ test.describe.serial("authentication flow", () => {
     }
   });
 
+  test("invitation, viewer API boundaries, personal layout and administrator lifecycle", async ({ page, browser, baseURL }) => {
+    test.setTimeout(120000);
+    const headers={"X-Kokpit-Request":"1"};
+    const login = async (target:Page, data:typeof ADMIN) =>
+      target.request.post("/api/auth/login",{headers,data});
+    expect((await login(page,ADMIN)).ok()).toBe(true);
+    const configPath = path.resolve("./e2e/.runtime/auth/settings.yaml");
+    const original = await readFile(configPath);
+    const revision = async () => (await page.request.get("/api/settings")).headers()["x-config-revision"];
+    const initialRevision = await revision();
+    expect(initialRevision).toBeTruthy();
+    const fixture=schemaV2Fixtures([{name:"Office"},{name:"Library"},{name:"Maps"}]);
+    const pages=[{id:"home",name:"Home"},{id:"work",name:"Work"}];
+    const tiles=fixture.service_tiles.map((tile,i) => i ? {...tile,page:"work"} : tile);
+    const other=await browser.newContext({baseURL});
+    const viewer=await other.newPage();
+    const credentials = { username: "robin", password: randomUUID() };
+    const button=(name:string) => page.getByRole("button",{name,exact:true});
+    const confirm=async () => {
+      const dialog=page.getByRole("dialog");
+      await dialog.getByLabel("Administrator password").fill(ADMIN.password);
+      await button("Confirm").click();
+      await expect(dialog).toHaveCount(0);
+    };
+    try {
+      expect((await page.request.patch("/api/settings",{data:{...fixture,service_tiles:tiles,pages}})).ok()).toBe(true);
+      await page.goto("/account");
+      await page.getByLabel("Username").fill(credentials.username);
+      await button("Create invitation").click();
+      await confirm();
+      const link=await page.getByLabel(/Single-use link/).inputValue();
+      await viewer.goto(link);
+      const overLimit = "ą".repeat(37);
+      await viewer.getByLabel("New password").fill(overLimit);
+      await viewer.getByLabel("Repeat password").fill(overLimit);
+      await viewer.getByRole("button",{name:"Accept invitation"}).click();
+      await expect(viewer.locator(".join form").getByRole("alert")).toContainText("72 UTF-8 bytes");
+      await viewer.getByLabel("New password").fill(credentials.password);
+      await viewer.getByLabel("Repeat password").fill(credentials.password);
+      await viewer.getByRole("button",{name:"Accept invitation"}).click();
+      await expect(viewer.getByText(/Account created for/)).toBeVisible();
+      await expect(viewer).toHaveURL("/join");
+      await expect(viewer.getByRole("button",{name:"Sign in"})).toBeDisabled();
+      await viewer.getByRole("checkbox",{name:/saved my recovery code/}).check();
+      await expect(viewer.getByRole("link",{name:"Sign in"})).toHaveAttribute("href","/login");
+      expect((await viewer.request.post("/api/join",{headers,data:{token:new URL(link).hash.slice(1),password:credentials.password}})).status()).toBe(409);
+      expect((await login(viewer,credentials)).ok()).toBe(true);
+      await viewer.goto("/");
+      await expect(viewer.locator(".service-tile")).toContainText("Office");
+      await viewer.keyboard.press("Control+e");
+      await expect(viewer.locator(".edit-toggle,.edit-bar,.settings-link")).toHaveCount(0);
+      await viewer.goto("/settings");
+      await expect(viewer).toHaveURL("/account");
+      await expect(viewer.getByRole("button",{name:"Users"})).toHaveCount(0);
+      for (const path of ["settings","users","settings/backup","icons/search"]) {
+        expect((await viewer.request.get("/api/"+path,{headers})).status(),path).toBe(403);
+      }
+      for (const path of ["users","settings/backup","icons/upload","backgrounds/upload","widget/test","icon/detect"]) {
+        expect((await viewer.request.post("/api/"+path,{headers,data:{}})).status(),path).toBe(403);
+      }
+      expect((await viewer.request.patch("/api/settings",{data:{services:[]}})).status()).toBe(403);
+      await viewer.getByRole("button",{name:"Security"}).click();
+      await expect(viewer.getByText("Two-Factor Authentication",{exact:true})).toBeVisible();
+      await expect(viewer.getByText("Stay signed in",{exact:true})).toHaveCount(0);
+      await viewer.getByRole("button",{name:"My layout"}).click();
+      await viewer.getByLabel("Start page").selectOption("work");
+      await viewer.getByLabel("Maps",{exact:true}).uncheck();
+      await viewer.getByRole("button",{name:"Save my layout"}).click();
+      await expect(viewer).toHaveURL("/");
+      await expect(viewer.locator(".service-tile")).toContainText("Library");
+      await viewer.reload();
+      await expect(viewer.locator(".service-tile")).toHaveCount(1);
+      await page.goto("/");
+      await expect(page.locator(".service-tile")).toContainText("Office");
+      await page.getByRole("link",{name:"Work"}).click();
+      await expect(page.locator(".service-tile")).toHaveCount(2);
+      await page.goto("/account");
+      const robin=page.getByRole("region",{name:"robin"});
+      await robin.locator("summary").click();
+      await button("Revoke session").click();
+      await confirm();
+      expect((await viewer.request.get("/api/auth/me")).status()).toBe(401);
+      expect((await login(viewer,credentials)).ok()).toBe(true);
+      await button("Make Administrator").click();
+      await confirm();
+      await expect(robin).toContainText("Administrator");
+      expect((await viewer.request.get("/api/auth/me")).status()).toBe(401);
+      expect((await login(viewer,credentials)).ok()).toBe(true);
+      expect((await viewer.request.get("/api/settings")).status()).toBe(200);
+      await viewer.goto("/");
+      await viewer.getByRole("button",{name:"Edit dashboard"}).click();
+      await expect(viewer.locator(".page-tabs [aria-current]")).toHaveText("Work");
+      await expect(viewer.locator(".service-tile")).toHaveCount(2);
+      await viewer.locator(".edit-bar").getByText("Discard").click();
+      await button("Block").click();
+      await confirm();
+      await expect(button("Unblock")).toBeVisible();
+      expect((await login(viewer,credentials)).status()).toBe(401);
+      await button("Unblock").click();
+      await confirm();
+      expect((await login(viewer,credentials)).ok()).toBe(true);
+      await button("Delete user").click();
+      await confirm();
+      await expect(robin).toHaveCount(0);
+      expect((await viewer.request.get("/api/settings")).status()).toBe(401);
+    } finally {
+      await other.close();
+      // Restore the exact startup file, including the absence of explicit
+      // pages, for the scheduled-backup byte comparison later in this suite.
+      await writeFile(configPath, original);
+      await expect.poll(revision).toBe(initialRevision);
+    }
+  });
+
   test("authenticated editor loads settings from the production runtime", async ({ page }) => {
     await goto(page, "/login");
     await page.getByPlaceholder("Username").fill(ADMIN.username);

@@ -67,6 +67,8 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await hashPassword(password);
+  const recoveryCode = generateRecoveryCode();
+  const recoveryHash = await hashRecoveryCode(recoveryCode);
   let user;
   try {
     // Re-check right before the insert: hashPassword awaits, so a concurrent
@@ -78,7 +80,7 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-    user = await createUser(username, passwordHash);
+    user = await createUser(username, passwordHash, true);
   } catch {
     // Username conflict (e.g. from concurrent setup requests)
     return NextResponse.json(
@@ -87,8 +89,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const recoveryCode = generateRecoveryCode();
-  setRecoveryCodeHash(user.id, hashRecoveryCode(recoveryCode));
+  setRecoveryCodeHash(user.id, recoveryHash);
 
   return NextResponse.json(
     { id: user.id, username: user.username, recoveryCode },

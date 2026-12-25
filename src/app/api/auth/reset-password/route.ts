@@ -1,6 +1,5 @@
 import { AUTH_JSON_BODY_BYTES, readJsonObject, RequestBodyError } from "@/lib/requestBody";
 import { NextResponse } from "next/server";
-import { createHash } from "crypto";
 import {
   getUserByUsername,
   verifyRecoveryCode,
@@ -8,13 +7,9 @@ import {
   updatePasswordWithRecoveryCode,
 } from "@/auth";
 import { isTrustedMutation } from "@/auth/requestGuard";
-import { passwordExceedsBcryptLimit } from "@/auth/passwords";
+import { DUMMY_PASSWORD_HASH, passwordExceedsBcryptLimit } from "@/auth/passwords";
 import { NEW_PASSWORD_BYTE_LIMIT_MESSAGE } from "@/auth/passwordPolicy";
 import { reserveRecoveryAttempt, releaseSuccessfulLoginAttempt } from "@/auth/loginRateLimit";
-
-// Dummy hash so verifyRecoveryCode always does the same amount of work,
-// preventing username enumeration via response-time timing attacks.
-const DUMMY_HASH = createHash("sha256").update("dummy").digest("hex");
 
 export async function POST(req: Request) {
   if (!isTrustedMutation(req)) {
@@ -69,10 +64,10 @@ export async function POST(req: Request) {
   }
 
   const user = getUserByUsername(username);
-  const candidateHash = user?.recoveryCodeHash ?? DUMMY_HASH;
-  const codeOk = verifyRecoveryCode(recoveryCode, candidateHash);
+  const candidateHash = user?.recoveryCodeHash ?? DUMMY_PASSWORD_HASH;
+  const codeOk = await verifyRecoveryCode(recoveryCode, candidateHash);
 
-  if (!user || !user.recoveryCodeHash || !codeOk) {
+  if (!user || user.blocked || !user.recoveryCodeHash || !codeOk) {
     return NextResponse.json(
       { error: "Invalid username or recovery code" },
       { status: 401 }

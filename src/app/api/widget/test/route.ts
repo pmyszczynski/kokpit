@@ -1,7 +1,8 @@
+import { adminFailure } from "@/auth/adminAccess";
 import { WIDGET_TEST_BODY_BYTES, readJsonObject, RequestBodyError } from "@/lib/requestBody";
 import "@/integrations";
 import { NextResponse } from "next/server";
-import { isAuthenticationEnabled, isRequestAuthenticated } from "@/auth";
+import { isAuthenticationEnabled } from "@/auth";
 import { getConfigSnapshot, legacyIntegrationType } from "@/config/server";
 import type { KokpitConfig } from "@/config/schema";
 import { getWidget } from "@/widgets";
@@ -20,12 +21,9 @@ import {
 /** Require current protected configuration before parsing or using credentials. */
 async function connectionTestConfig(): Promise<{ config: KokpitConfig } | { response: NextResponse }> {
   const snapshot = getConfigSnapshot();
-  if (
-    !(await isRequestAuthenticated(
-      snapshot.state === "dirty" ? undefined : snapshot.config ?? undefined
-    ))
-  ) {
-    return { response: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
+  const denied = await adminFailure(snapshot.state === "dirty" ? undefined : snapshot.config ?? undefined);
+  if (denied) {
+    return { response: NextResponse.json({ ok: false, error: denied === 403 ? "Administrator access required" : "Unauthorized" }, { status: denied }) };
   }
   if (snapshot.state === "dirty" || !snapshot.config) {
     return { response: NextResponse.json(

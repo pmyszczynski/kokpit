@@ -86,7 +86,7 @@ describe("POST /api/auth/recovery-code", () => {
     const hash = await hashPassword("correctpassword");
     const user = await createUser("carol", hash);
     const oldCode = generateRecoveryCode();
-    setRecoveryCodeHash(user.id, hashRecoveryCode(oldCode));
+    setRecoveryCodeHash(user.id, await hashRecoveryCode(oldCode));
     const token = await makeSessionCookie(user.id);
     mockCookieGet.mockReturnValue({ value: token });
 
@@ -102,7 +102,7 @@ describe("POST /api/auth/recovery-code", () => {
     expect(json.recoveryCode).not.toBe(oldCode);
 
     const updated = getUserById(user.id);
-    expect(verifyRecoveryCode(oldCode, updated!.recoveryCodeHash!)).toBe(false);
-    expect(verifyRecoveryCode(json.recoveryCode, updated!.recoveryCodeHash!)).toBe(true);
+    expect(await verifyRecoveryCode(oldCode, updated!.recoveryCodeHash!)).toBe(false);
+    expect(await verifyRecoveryCode(json.recoveryCode, updated!.recoveryCodeHash!)).toBe(true);
   });
 });

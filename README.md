@@ -198,8 +198,8 @@ to `<project-root>/settings.yaml`; the published Docker image defaults to
 `/data/settings.yaml`, so the quick-start volume persists it on the host at
 `./data/settings.yaml`. Set `KOKPIT_CONFIG_PATH` to use another location.
 
-The in-app settings panel (accessible via the ⚙ icon in the navbar) has
-Appearance, Layout, Groups, Services, Bookmarks, and Authentication tabs. Signed-in users also have [Backups](#configuration-backups). It
+The shared settings panel (⚙ in the navbar, available to administrators when sign-in is enabled) has
+Appearance, Layout, Groups, Services, Bookmarks, and Authentication tabs. Signed-in administrators also have [Backups](#configuration-backups). It
 reads from and writes back to the same file, and changes take effect without a
 restart. You can also edit the YAML directly.
 
@@ -428,7 +428,7 @@ blocked. Redirect responses count as reachable, but Kokpit does not follow them.
 
 ## Configuration backups
 
-Sign in, save any drafts and open **Settings → Backups**. Confirm your current
+Sign in as an administrator, save any drafts and open **Settings → Backups**. Confirm your current
 password for each operation. The tab and API require authentication even on a
 trusted network. When authentication is off, use the host filesystem or enable
 scheduled backups in YAML.
@@ -525,6 +525,67 @@ preserve the SQLite database, session secret and uploads. With quick-start
 Docker, stop the container and back up the entire mounted data directory,
 including hidden files. Preserve any externally configured secrets separately.
 
+## Users and roles
+
+Leave authentication enabled for shared installations. The initial setup
+creates an administrator. Accounts from versions before v0.40.0 retain
+administrator access on upgrade. Review them under **Account → Users**.
+
+| Capability | Viewer | Administrator |
+| --- | --- | --- |
+| Read every dashboard page, saved widget, launch link and service status | Yes | Yes |
+| Set personal layout, manage own sessions, two-factor authentication and recovery code | Yes | Yes |
+| Edit shared pages, settings, connections, icons and backgrounds | No | Yes |
+| Test connections, export, restore or manage backups | No | Yes |
+| Invite, block, promote, demote or remove other users and revoke their sessions | No | Yes |
+
+Only invite people you trust to see all dashboard data, including linked
+URLs and potentially sensitive activity, financial or calendar data.
+Hiding a tile is a preference. It does not restrict access. Administrators
+can export credentials and control who has access. Disabling authentication
+makes the shared editor public and removes account and backup management.
+Use HTTPS. Keep the SQLite database and its backups private.
+
+### Invite a user
+
+1. Open **Account → Users**. Pick a username (1–64 ASCII letters, numbers,
+   dot, underscore or hyphen) and choose Viewer or Administrator.
+2. Select **Create invitation** and confirm with your own password.
+   Copy the link immediately and send it privately. Kokpit sends no email.
+   Anyone with this link can claim that role until it is used, cancelled
+   or expires after 24 hours. If lost, cancel the pending invitation
+   and issue another.
+3. The recipient opens the full link in a signed-out browser. If the page
+   is refreshed before acceptance, reopen the original link. Choose a
+   password (at least eight characters and at most 72 UTF-8 bytes). Save
+   the one-time recovery code, confirm that it is stored safely and sign
+   in with the assigned username.
+4. Use **Account → Security** to enroll in two-factor authentication,
+   replace a recovery code or revoke a personal device.
+
+### Manage access
+
+Select **Refresh** to update the list. Expand **Active sessions** to see
+devices, revoke a specific session or sign another user out everywhere.
+Changing a role, blocking, unblocking or deleting a user revokes their
+sessions and any pending invitations they issued. A blocked user cannot
+sign in until unblocked. Changing a role requires signing in again.
+Deletion permanently removes that account and its preferences. An
+administrator cannot block, demote or delete their own account.
+
+### Personal dashboard
+
+Open **Account → My layout**. Set a start page, uncheck service tiles to
+hide them, or use the arrows to reorder tiles within a group.
+**Save my layout** opens your dashboard. A direct page link takes
+precedence over the personal start page. **Use shared layout** clears
+your overrides. Collapsed groups are remembered by account and page on each browser. Shared edit mode shows all placements, including hidden
+tiles. Personal layouts, credentials, sessions and invitations live in
+`users.db` and stay on this installation during YAML import and export.
+If you also need to restore accounts, make a consistent SQLite backup
+separately. Avoid running older versions against a shared installation
+because they do not enforce roles.
+
 ## Login sessions
 
 Password login and TOTP verification each allow at most ten failed or pending
@@ -613,9 +674,9 @@ return `413`. Limits count actual streamed UTF-8 bytes, including when
 
 | Request | Body limit |
 | --- | --- |
-| Setup and authentication/session JSON | 16 KiB (16,384 bytes) |
+| Setup, authentication, user management and invitation JSON | 16 KiB (16,384 bytes) |
 | Icon detection JSON | 64 KiB (65,536 bytes) |
-| Widget connection-test JSON | 256 KiB (262,144 bytes) |
+| Widget connection-test and personal layout JSON | 256 KiB (262,144 bytes) |
 | Backup JSON | 4 MiB + 16 KiB for the JSON envelope, 2 MiB for imported YAML |
 | Settings PATCH JSON | 2 MiB (2,097,152 bytes) |
 | Saved-service ping JSON | 1 KiB (1,024 bytes; existing limit) |
@@ -694,7 +755,7 @@ instead of edit buttons. Declared empty groups do not hide the card;
 bookmark-only dashboards and placed service tiles do. The same layout remains
 configurable through `settings.yaml`, without a required onboarding wizard.
 
-Click the pencil icon in the navbar (or press `Mod+E` — Cmd+E on macOS, Ctrl+E on Windows/Linux) to edit the dashboard in place. Edit mode follows the same access as `/settings` — any authenticated user, or everyone if `auth.enabled: false`. Outside edit mode, the dashboard is unchanged and read-only, exactly as it renders today.
+Click the pencil icon in the navbar (or press `Mod+E` — Cmd+E on macOS, Ctrl+E on Windows/Linux) to edit the dashboard in place. Edit mode follows the same access as `/settings` — administrators when authentication is enabled, or everyone if `auth.enabled: false`. Outside edit mode, the dashboard is unchanged and read-only, exactly as it renders today.
 
 While editing:
 

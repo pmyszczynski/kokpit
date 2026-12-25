@@ -51,7 +51,7 @@ describe("password-setting boundaries", () => {
     const secret = auth.generateTotpSecret();
     auth.setTotpSecret(user.id, secret);
     const recoveryCode = auth.generateRecoveryCode();
-    auth.setRecoveryCodeHash(user.id, auth.hashRecoveryCode(recoveryCode));
+    auth.setRecoveryCodeHash(user.id, await auth.hashRecoveryCode(recoveryCode));
     const previous = auth.getUserById(user.id)!;
     const session = auth.createSession(user.id);
     const challenge = await auth.signTotpChallenge(user.id, previous.sessionVersion);
