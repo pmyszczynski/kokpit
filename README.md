@@ -116,7 +116,7 @@ are still present. The 0.36.2 dependency update requires no YAML changes.
 
 ### Local development
 
-**Prerequisites:** Node.js 22.19.0+
+**Prerequisites:** Node.js 22.22.2+ (22.x) or 24.15.0+ (24.x)
 
 ```bash
 npm install

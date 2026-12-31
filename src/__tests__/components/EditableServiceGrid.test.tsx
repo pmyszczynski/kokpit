@@ -145,10 +145,13 @@ describe("pendingEditService (broken-widget badge → ServiceForm handoff)", () 
   beforeEach(() => {
     showModalSpy = vi
       .spyOn(HTMLDialogElement.prototype, "showModal")
-      .mockImplementation(() => {});
+      .mockImplementation(function (this: HTMLDialogElement) {
+        this.open = true;
+      });
     closeSpy = vi
       .spyOn(HTMLDialogElement.prototype, "close")
       .mockImplementation(function (this: HTMLDialogElement) {
+        this.open = false;
         this.dispatchEvent(new Event("close"));
       });
   });

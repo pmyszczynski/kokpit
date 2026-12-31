@@ -29,10 +29,13 @@ const allPresetTiles = getWidgetsWithServiceEditorPreset().map((w) => ({
 beforeEach(() => {
   // jsdom does not implement dialog methods; close() must dispatch the
   // native "close" event so that <dialog onClose={...}> fires correctly.
-  HTMLDialogElement.prototype.showModal = vi.fn();
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.open = true;
+  });
   HTMLDialogElement.prototype.close = vi.fn().mockImplementation(function (
     this: HTMLDialogElement
   ) {
+    this.open = false;
     this.dispatchEvent(new Event("close"));
   });
 });
@@ -360,7 +363,6 @@ describe("ServiceForm – rendering", () => {
 
 describe("ServiceForm – submission", () => {
   it("shows a rejected save as a submit error while retaining fields and keeping diagnostics value-free", async () => {
-    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
     const onSave = vi.fn().mockRejectedValueOnce(new Error("sensitive callback detail")).mockResolvedValueOnce(true);
     const onClose = vi.fn();
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
